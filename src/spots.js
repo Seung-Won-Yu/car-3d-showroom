@@ -7,6 +7,7 @@ const REACH = 24; // 점에서 이만큼 안쪽을 누르면 고른 것으로 �
 const EDGE = 64; // 이름표가 화면 밖으로 나가지 않게 두는 여백(px)
 const spot = new Vector3();
 const facing = new Vector3();
+const toEye = new Vector3();
 
 export class Spots {
   constructor(host, stage, onPick) {
@@ -47,7 +48,7 @@ export class Spots {
       const { button, label, spec, node, place, face } = mark;
       spot.copy(place).applyMatrix4(node.matrixWorld);
       facing.copy(face).transformDirection(node.matrixWorld);
-      const seen = facing.dot(camera.position.clone().sub(spot).normalize()) > 0.16;
+      const seen = facing.dot(toEye.subVectors(camera.position, spot).normalize()) > 0.16;
       spot.project(camera);
       mark.x = ((spot.x + 1) / 2) * width;
       mark.y = ((1 - spot.y) / 2) * height;
