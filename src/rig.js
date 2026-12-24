@@ -4,14 +4,16 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrap = (a) => a - TAU * Math.round(a / TAU);
 const KEYS = ["az", "pol", "dist", "x", "y", "z", "fov", "shift"];
 
-// 임계 감쇠 스프링의 정확한 해. 프레임 간격이 달라도 같은 궤적을 그린다.
-function spring(state, key, goal, omega, dt) {
+// 임계 감쇠 스프링의 정확한 해. 프레임 간격이 달라도 같은 궤적을 그린다. state는 { now, vel }.
+export function spring(state, key, goal, omega, dt) {
   const offset = state.now[key] - goal;
   const decay = Math.exp(-omega * dt);
   const push = (state.vel[key] + omega * offset) * dt;
   state.vel[key] = (state.vel[key] - omega * push) * decay;
   state.now[key] = goal + (offset + push) * decay;
 }
+
+export const moving = (state, key, goal) => Math.abs(state.now[key] - goal) > 2e-4 || Math.abs(state.vel[key]) > 1e-3;
 
 export class Rig {
   constructor(camera) {
@@ -21,7 +23,7 @@ export class Rig {
     this.goal = { ...this.now };
     this.zoom = 1;
     this.view = null;
-    this.box = [[-1, 0, -2.2], [1, 1.3, 2.2]];
+    this.size = [2, 1.3, 4.4];
     this.frame = { width: 1, height: 1, top: 0, bottom: 0 };
     this.pending = { x: 0, y: 0 };
     this.fling = { x: 0, y: 0 };
@@ -39,12 +41,12 @@ export class Rig {
     const limitX = half * (width / height) * 0.96;
     const limitY = half * free * 0.92;
     const sinA = Math.sin(az), cosA = Math.cos(az), sinP = Math.sin(pol), cosP = Math.cos(pol);
-    const [lo, hi] = this.box;
+    const [wide, high, long] = this.size;
     let need = 0;
     for (let i = 0; i < 8; i += 1) {
-      const px = (i & 1 ? hi[0] : lo[0]) * 0.94 - this.now.x;
-      const py = (i & 2 ? hi[1] : lo[1]) - this.now.y;
-      const pz = (i & 4 ? hi[2] : lo[2]) * 0.96 - this.now.z;
+      const px = (i & 1 ? 0.47 : -0.47) * wide - this.now.x;
+      const py = (i & 2 ? high : 0) - this.now.y;
+      const pz = (i & 4 ? 0.48 : -0.48) * long - this.now.z;
       const side = px * cosA - pz * sinA;
       const flat = px * sinA + pz * cosA;
       const depth = flat * sinP + py * cosP;
@@ -68,12 +70,7 @@ export class Rig {
     this.goal.az = this.now.az + wrap(view.az - this.now.az);
     this.goal.pol = view.pol;
     [this.goal.x, this.goal.y, this.goal.z] = view.target;
-    this.goal.fov = this.viewFov();
     if (snap) this.snap();
-  }
-
-  viewFov() {
-    return this.view.fov;
   }
 
   snap() {
@@ -90,8 +87,9 @@ export class Rig {
   // 고정 목표가 아니라 지금 각도에 따라 달라지는 목표를 매 프레임 계산한다.
   resolve() {
     const { view, frame } = this;
-    this.goal.fov = view.look ? this.viewFov() * this.zoom : this.viewFov();
+    this.goal.fov = view.fov;
     if (view.look) {
+      this.goal.fov *= this.zoom;
       this.goal.dist = 0.02;
       this.goal.shift = 0;
     } else {
@@ -174,7 +172,7 @@ export class Rig {
     for (const key of KEYS) {
       const omega = key === "dist" || key === "fov" ? 6.4 : 5.4;
       spring(this, key, this.goal[key], omega, dt);
-      if (Math.abs(this.now[key] - this.goal[key]) > 2e-4 || Math.abs(this.vel[key]) > 1e-3) alive = true;
+      alive ||= moving(this, key, this.goal[key]);
     }
     this.apply();
     return alive;

@@ -86,12 +86,12 @@ function describe() {
   if (spec.credit) {
     creditEl.href = spec.credit.url;
     creditEl.title = `${spec.credit.title}. 색, 유리, 크기를 고쳐서 써요.`;
+    creditEl.textContent = `모델 ${spec.credit.author}, CC BY 4.0`;
   } else {
     creditEl.removeAttribute("href");
     creditEl.removeAttribute("title");
+    creditEl.textContent = spec.basis ? `${spec.basis} 참고, 제조사와 관련 없는 모델` : "직접 만든 모델";
   }
-  if (spec.credit) creditEl.textContent = `모델 ${spec.credit.author}, CC BY 4.0`;
-  else creditEl.textContent = spec.basis ? `${spec.basis} 참고, 제조사와 관련 없는 모델` : "직접 만든 모델";
   doorButton.hidden = !spec.doorAngle;
 }
 
@@ -150,7 +150,7 @@ async function pickCar(id, { first = false } = {}) {
     clearTimeout(late);
     stage.show(car, { roll: view !== "interior" && !calm.matches });
     check("paint", car.paintId);
-    setDoors(car.doorGoal === 1);
+    setDoors(car.open);
     say(spec.line);
     measure();
     applyView({ snap: true });
@@ -168,9 +168,12 @@ async function pickCar(id, { first = false } = {}) {
   }
 }
 
-// 한가할 때 바로 옆 차 두 대만 미리 받아 둔다. 데이터 절약 모드에서는 고를 때만 받는다.
+// 데이터 절약 모드에서는 고른 차만 받는다.
+const saving = () => navigator.connection?.saveData;
+
+// 한가할 때 바로 옆 차 두 대만 미리 받아 둔다.
 async function preload() {
-  if (navigator.connection?.saveData) return;
+  if (saving()) return;
   const mine = turn;
   const at = cars.indexOf(spec);
   for (const car of [cars[at + 1], cars[at - 1]].filter(Boolean)) {
@@ -180,15 +183,13 @@ async function preload() {
   }
 }
 
-// 이름에 마우스를 올리거나 손가락을 대는 순간부터 받기 시작한다.
-function bindIntent() {
+function bindCars() {
   const row = $("#cars");
-  const start = (event) => {
-    const car = cars.find(({ id }) => id === event.target.closest?.("label")?.firstElementChild?.value);
-    if (car && !navigator.connection?.saveData) stage.load(car).catch(() => {});
-  };
-  row.addEventListener("pointerover", (event) => event.pointerType === "mouse" && start(event));
-  row.addEventListener("click", start);
+  // 이름에 마우스를 올리는 순간부터 받기 시작한다.
+  row.addEventListener("pointerover", (event) => {
+    const car = cars.find(({ id }) => id === event.target.closest("label")?.firstElementChild.value);
+    if (car && event.pointerType === "mouse" && !saving()) stage.load(car).catch(() => {});
+  });
   const edges = () => {
     row.dataset.before = String(row.scrollLeft > 4);
     row.dataset.after = String(row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
@@ -254,7 +255,7 @@ function bindPointer() {
     const still = event.timeStamp - speed.at > 70 || calm.matches;
     stage.rig.release(still ? 0 : speed.x, still ? 0 : speed.y);
     if (event.type === "pointerup" && travel < 6 && spec.doorAngle && stage.hitDoor(event.clientX, event.clientY)) {
-      setDoors(stage.car.doorGoal === 0);
+      setDoors(!stage.car.open);
     }
     stage.wake();
   };
@@ -290,7 +291,7 @@ function start() {
     console.error(error);
     nameEl.textContent = "3D를 켤 수 없어요";
     say("이 브라우저에서 WebGL을 쓸 수 없어요.");
-    app.dataset.broken = "true";
+    $(".tools").hidden = true;
     return;
   }
 
@@ -298,26 +299,20 @@ function start() {
   buildChoices($("#views"), "view", VIEWS, pickView);
   check("view", view);
   bindPointer();
-  bindIntent();
+  bindCars();
 
   spinButton.addEventListener("click", () => {
     const on = !stage.rig.spinOn;
     setSpin(on);
     if (on) pickView("exterior");
   });
-  doorButton.addEventListener("click", () => setDoors(stage.car?.doorGoal === 0));
-  canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
+  doorButton.addEventListener("click", () => stage.car && setDoors(!stage.car.open));
   new ResizeObserver(() => stage.car && measure()).observe(app);
 
   pickCar(spec.id, { first: true });
   setSpin(!calm.matches);
 
-  if (import.meta.env.DEV) {
-    window.showroomDebug = {
-      stage,
-      getCurrentCamera: async () => ({ position: stage.camera.position.toArray(), target: [stage.rig.now.x, stage.rig.now.y, stage.rig.now.z] }),
-    };
-  }
+  if (import.meta.env.DEV) window.showroomDebug = { stage };
 }
 
 start();

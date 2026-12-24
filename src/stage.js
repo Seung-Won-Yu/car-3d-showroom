@@ -13,6 +13,7 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   PMREMGenerator,
+  Quaternion,
   Raycaster,
   Scene,
   Texture,
@@ -22,10 +23,14 @@ import {
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { Rig } from "./rig.js";
+import { moving, Rig, spring } from "./rig.js";
 
 const MIN_RATIO = 1.5;
 const MAX_RATIO = 3;
+const CLEAR = /^(glass|lens)/;
+const AXLE = new Vector3(1, 0, 0);
+const HINGE = new Vector3(0, 1, 0);
+const spin = new Quaternion();
 
 // 조명은 파일을 받지 않고 직접 만든 스튜디오(긴 천장등, 옆 가림막)를 한 번 구워서 쓴다.
 function buildStudio(renderer) {
@@ -85,27 +90,28 @@ export class Stage {
     this.slow = 0;
     this.smooth = 0;
     this.tick = this.tick.bind(this);
+    // 휴대폰에서 다른 앱에 다녀오면 GPU에 올린 것이 사라질 수 있다. 모델과 이미지는 저절로 다시 올라가지만 조명은 다시 구워야 한다.
+    canvas.addEventListener("webglcontextrestored", () => {
+      this.scene.environment = buildStudio(this.renderer);
+      this.wake();
+    });
   }
 
   // ---- 차 불러오기
 
   load(spec, onProgress) {
-    const cached = this.cars.get(spec.id);
-    if (cached) {
-      if (onProgress) cached.listeners.add(onProgress);
-      return cached.promise;
+    if (!this.cars.has(spec.id)) {
+      const car = this.build(spec, onProgress);
+      car.catch(() => this.cars.delete(spec.id));
+      this.cars.set(spec.id, car);
     }
-    const entry = { listeners: new Set(onProgress ? [onProgress] : []) };
-    entry.promise = this.build(spec, (ratio) => entry.listeners.forEach((listener) => listener(ratio)));
-    entry.promise.catch(() => this.cars.delete(spec.id));
-    this.cars.set(spec.id, entry);
-    return entry.promise;
+    return this.cars.get(spec.id);
   }
 
-  async build(spec, report) {
+  async build(spec, onProgress) {
     const base = `${import.meta.env.BASE_URL}cars/${spec.id}/`;
     const [gltf, ao, floor] = await Promise.all([
-      this.gltf.loadAsync(`${base}car.glb`, (event) => report(Math.min(1, event.loaded / spec.bytes))),
+      this.gltf.loadAsync(`${base}car.glb`, (event) => onProgress?.(Math.min(1, event.loaded / spec.bytes))),
       this.shade(`${base}ao.webp`),
       this.shade(`${base}floor.webp`),
     ]);
@@ -113,13 +119,17 @@ export class Stage {
     await nextFrame();
 
     const root = new Group();
-    const parts = {};
+    const wheels = [];
+    const doors = [];
     const materials = new Map();
     const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
 
     gltf.scene.updateMatrixWorld(true);
     gltf.scene.traverse((node) => {
-      if (/^(body|door_[lr]|wheel_[fr][lr])$/.test(node.name)) parts[node.name] = node;
+      const rest = node.quaternion.clone();
+      // 바퀴는 바닥에 닿아 있으니 축의 높이가 곧 반지름이다(앞뒤 크기가 다른 차도 있다).
+      if (/^wheel_[fr][lr]$/.test(node.name)) wheels.push({ node, rest, radius: node.getWorldPosition(new Vector3()).y });
+      if (/^door_[lr]$/.test(node.name)) doors.push({ node, rest, side: node.name === "door_l" ? -1 : 1 });
       if (!node.isMesh) return;
       const baked = Boolean(node.geometry.attributes.uv1);
       const source = node.material;
@@ -128,16 +138,11 @@ export class Stage {
       if (!materials.has(key)) materials.set(key, this.finish(source, spec, baked ? ao : null, aniso));
       node.material = materials.get(key);
       node.material.userData.onDoor = onDoor;
-      if (/^(glass|lens)/.test(source.name)) node.renderOrder = 2;
+      if (CLEAR.test(source.name)) node.renderOrder = 2;
     });
 
-    for (const [name, node] of Object.entries(parts)) {
-      node.userData.rest = node.quaternion.clone();
-      // 바퀴는 바닥에 닿아 있으니 축의 높이가 곧 반지름이다(앞뒤 크기가 다른 차도 있다).
-      if (name.startsWith("wheel")) node.userData.radius = node.getWorldPosition(new Vector3()).y;
-    }
-
-    const ground = new PlaneGeometry(spec.length * 1.5, spec.length * 1.5);
+    const reach = spec.size[2] * 1.5; // 바닥 그림자를 구운 넓이
+    const ground = new PlaneGeometry(reach, reach);
     const { uv } = ground.attributes;
     for (let i = 0; i < uv.count; i += 1) uv.setY(i, 1 - uv.getY(i));
     const shadow = new Mesh(
@@ -148,7 +153,7 @@ export class Stage {
     shadow.position.y = 0.002;
     root.add(gltf.scene, shadow);
 
-    const car = { spec, root, parts, materials: [...materials.values()], roll: 0, rollVel: 0, door: 0, doorVel: 0, doorGoal: 0 };
+    const car = { spec, root, wheels, doors, materials: [...materials.values()], open: false, now: { roll: 0, door: 0 }, vel: { roll: 0, door: 0 } };
     this.paint(car, spec.paints[0]);
 
     // 화면에 나오기 전에 셰이더와 텍스처를 올려 두면 차가 나타나는 순간 끊기지 않는다.
@@ -208,7 +213,7 @@ export class Stage {
       material.alphaTest = source.alphaTest;
     }
     material.side = source.side;
-    if (ao && !/^(glass|lens)/.test(name)) {
+    if (ao && !CLEAR.test(name)) {
       material.aoMap = ao;
       material.aoMapIntensity = 1;
     }
@@ -234,10 +239,10 @@ export class Stage {
   show(car, { roll = false } = {}) {
     if (this.car) this.scene.remove(this.car.root);
     this.car = car;
-    car.roll = roll ? -1.5 : 0;
-    car.rollVel = 0;
+    car.now.roll = roll ? -1.5 : 0;
+    car.vel.roll = 0;
     this.scene.add(car.root);
-    this.rig.box = car.spec.box;
+    this.rig.size = car.spec.size;
     this.wake();
   }
 
@@ -250,16 +255,15 @@ export class Stage {
   }
 
   setDoors(open) {
-    this.car.doorGoal = open ? 1 : 0;
+    this.car.open = open;
     this.wake();
   }
 
   hitDoor(x, y) {
-    const doors = [this.car?.parts.door_l, this.car?.parts.door_r].filter(Boolean);
-    if (!doors.length) return false;
+    if (!this.car) return false;
     const point = new Vector2((x / this.rig.frame.width) * 2 - 1, 1 - (y / this.rig.frame.height) * 2);
     this.raycaster.setFromCamera(point, this.camera);
-    return this.raycaster.intersectObjects(doors, true).length > 0;
+    return this.raycaster.intersectObjects(this.car.doors.map(({ node }) => node)).length > 0;
   }
 
   // ---- 그리기
@@ -315,9 +319,8 @@ export class Stage {
     this.last = now;
     const dt = Math.min(interval, 50) / 1000;
 
-    const moving = this.rig.step(dt);
-    const acting = this.animateCar(dt);
-    const alive = moving || acting;
+    const turning = this.rig.step(dt);
+    const alive = this.moveCar(dt) || turning;
 
     this.useRatio(alive ? this.motionRatio : this.full);
     this.renderer.render(this.scene, this.camera);
@@ -326,40 +329,24 @@ export class Stage {
     else this.running = false;
   }
 
-  animateCar(dt) {
+  // 굴러 들어오기와 문. 아직 움직이는 중이면 true.
+  moveCar(dt) {
     const { car } = this;
-    let alive = false;
+    const doorGoal = car.open ? 1 : 0;
+    const rolling = moving(car, "roll", 0);
+    const swinging = moving(car, "door", doorGoal);
 
-    if (Math.abs(car.roll) > 5e-4 || Math.abs(car.rollVel) > 1e-3) {
-      const decay = Math.exp(-3.4 * dt);
-      const push = (car.rollVel + 3.4 * car.roll) * dt;
-      car.rollVel = (car.rollVel - 3.4 * push) * decay;
-      car.roll = (car.roll + push) * decay;
-      car.root.position.z = car.roll;
-      for (const [name, node] of Object.entries(car.parts)) {
-        if (!name.startsWith("wheel")) continue;
-        node.quaternion.copy(node.userData.rest);
-        node.rotateX(car.roll / node.userData.radius);
-      }
-      alive = true;
+    if (rolling) {
+      spring(car, "roll", 0, 3.4, dt);
+      car.root.position.z = car.now.roll;
+      for (const { node, rest, radius } of car.wheels) node.quaternion.copy(rest).multiply(spin.setFromAxisAngle(AXLE, car.now.roll / radius));
     }
-
-    if (Math.abs(car.door - car.doorGoal) > 1e-3 || Math.abs(car.doorVel) > 1e-3) {
-      const offset = car.door - car.doorGoal;
-      const decay = Math.exp(-5 * dt);
-      const push = (car.doorVel + 5 * offset) * dt;
-      car.doorVel = (car.doorVel - 5 * push) * decay;
-      car.door = car.doorGoal + (offset + push) * decay;
+    if (swinging) {
+      spring(car, "door", doorGoal, 5, dt);
+      for (const { node, rest, side } of car.doors) node.quaternion.copy(rest).multiply(spin.setFromAxisAngle(HINGE, side * car.now.door * car.spec.doorAngle));
       // 음영은 문을 닫은 채로 구웠으니 문이 열리는 만큼 문 안쪽 음영을 걷어 낸다.
-      for (const material of car.materials) if (material.userData.onDoor) material.aoMapIntensity = 1 - 0.75 * car.door;
-      for (const [name, sign] of [["door_l", -1], ["door_r", 1]]) {
-        const node = car.parts[name];
-        if (!node) continue;
-        node.quaternion.copy(node.userData.rest);
-        node.rotateY(sign * car.door * car.spec.doorAngle);
-      }
-      alive = true;
+      for (const material of car.materials) if (material.userData.onDoor) material.aoMapIntensity = 1 - 0.75 * car.now.door;
     }
-    return alive;
+    return rolling || swinging;
   }
 }
