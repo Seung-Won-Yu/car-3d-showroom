@@ -3,6 +3,8 @@ import {
   BoxGeometry,
   Color,
   Group,
+  ImageBitmapLoader,
+  LinearMipmapLinearFilter,
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
@@ -13,7 +15,7 @@ import {
   PMREMGenerator,
   Raycaster,
   Scene,
-  TextureLoader,
+  Texture,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -53,6 +55,12 @@ function buildStudio(renderer) {
   return texture;
 }
 
+// 다음 장면을 그린 뒤에 이어서 한다. 차를 조립하는 동안에도 보고 있는 화면이 끊기지 않는다.
+const nextFrame = () => new Promise((resolve) => {
+  const timer = setTimeout(resolve, 100); // 숨은 탭에서는 그리기 신호가 오지 않는다
+  requestAnimationFrame(() => setTimeout(() => (clearTimeout(timer), resolve())));
+});
+
 export class Stage {
   constructor(canvas) {
     this.canvas = canvas;
@@ -63,7 +71,7 @@ export class Stage {
     this.scene.environment = buildStudio(this.renderer);
     this.camera = new PerspectiveCamera(28, 1, 0.05, 60);
     this.rig = new Rig(this.camera);
-    this.textures = new TextureLoader();
+    this.images = new ImageBitmapLoader().setOptions({ premultiplyAlpha: "none", colorSpaceConversion: "none" });
     this.gltf = new GLTFLoader();
     MeshoptDecoder.useWorkers?.(2);
     this.gltf.setMeshoptDecoder(MeshoptDecoder);
@@ -98,11 +106,11 @@ export class Stage {
     const base = `${import.meta.env.BASE_URL}cars/${spec.id}/`;
     const [gltf, ao, floor] = await Promise.all([
       this.gltf.loadAsync(`${base}car.glb`, (event) => report(Math.min(1, event.loaded / spec.bytes))),
-      this.textures.loadAsync(`${base}ao.webp`),
-      this.textures.loadAsync(`${base}floor.webp`),
+      this.shade(`${base}ao.webp`),
+      this.shade(`${base}floor.webp`),
     ]);
-    ao.flipY = false;
     ao.channel = 1;
+    await nextFrame();
 
     const root = new Group();
     const parts = {};
@@ -129,9 +137,11 @@ export class Stage {
       if (name.startsWith("wheel")) node.userData.radius = node.getWorldPosition(new Vector3()).y;
     }
 
-    floor.colorSpace = "";
+    const ground = new PlaneGeometry(spec.length * 1.5, spec.length * 1.5);
+    const { uv } = ground.attributes;
+    for (let i = 0; i < uv.count; i += 1) uv.setY(i, 1 - uv.getY(i));
     const shadow = new Mesh(
-      new PlaneGeometry(spec.length * 1.5, spec.length * 1.5),
+      ground,
       new MeshBasicMaterial({ color: 0x0b0d0f, alphaMap: floor, transparent: true, opacity: 0.86, depthWrite: false, toneMapped: false, dithering: true }),
     );
     shadow.rotation.x = -Math.PI / 2;
@@ -142,12 +152,26 @@ export class Stage {
     this.paint(car, spec.paints[0]);
 
     // 화면에 나오기 전에 셰이더와 텍스처를 올려 두면 차가 나타나는 순간 끊기지 않는다.
+    const textures = new Set([floor]);
     for (const material of car.materials) {
-      for (const value of Object.values(material)) if (value?.isTexture) this.renderer.initTexture(value);
+      for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
     }
-    this.renderer.initTexture(floor);
+    for (const texture of textures) {
+      await nextFrame();
+      this.renderer.initTexture(texture);
+    }
+    await nextFrame();
     await this.renderer.compileAsync(root, this.camera, this.scene);
     return car;
+  }
+
+  // 그늘 이미지는 다른 스레드에서 풀어 온다.
+  async shade(url) {
+    const texture = new Texture(await this.images.loadAsync(url));
+    texture.flipY = false;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.needsUpdate = true;
+    return texture;
   }
 
   finish(source, spec, ao, aniso) {

@@ -28,7 +28,9 @@ def center(objs):
 
 def unwrap(objs):
     for o in objs:
-        o.data.uv_layers.new(name="UVMap")
+        # 첫 좌표는 쓰지 않는다. 기본값은 면마다 달라서 꼭짓점이 모두 쪼개지므로 0으로 채운다.
+        blank = o.data.uv_layers.new(name="UVMap")
+        blank.data.foreach_set("uv", np.zeros(len(blank.data) * 2, dtype=np.float32))
         o.data.uv_layers.active = o.data.uv_layers.new(name="AO")
     select(objs)
     bpy.ops.object.mode_set(mode="EDIT")
@@ -159,13 +161,14 @@ def publish(out):
             continue
         pivot = bpy.data.objects.new("pivot", None)
         scene.collection.objects.link(pivot)
-        pivot.matrix_world = o.matrix_world.copy()
+        turn = o.matrix_world.to_3x3().to_4x4()
+        pivot.matrix_world = Matrix.Translation(o.matrix_world.translation)
         name, o.name = o.name, o.name + "_mesh"
         pivot.name = name
         bpy.context.view_layer.update()
         o.parent = pivot
         o.matrix_parent_inverse = Matrix.Identity(4)
-        o.matrix_basis = Matrix.Identity(4)
+        o.matrix_basis = turn
     bpy.context.view_layer.update()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=f"{out}/raw.glb", export_format="GLB", use_selection=True, export_yup=True, export_animations=False, export_attributes=False, export_vertex_color="NONE")

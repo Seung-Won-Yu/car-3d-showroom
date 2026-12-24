@@ -19,8 +19,9 @@ MATS = {
     "wood": ((0.10, 0.035, 0.012), 0.0, 0.3), "mirror": ((0.8, 0.8, 0.82), 1.0, 0.03),
     "light_head": ((0.80, 0.82, 0.84), 0.2, 0.12), "light_tail": ((0.30, 0.008, 0.008), 0.0, 0.16),
     "lens": ((0.9, 0.92, 0.94), 0.0, 0.03), "light_signal": ((0.65, 0.17, 0.01), 0.0, 0.2), "plate": ((0.55, 0.55, 0.53), 0.0, 0.6),
+    "screen": ((0.012, 0.018, 0.026), 0.0, 0.12), "screen_ui": ((0.42, 0.62, 0.74), 0.0, 0.4), "caliper": ((0.62, 0.36, 0.01), 0.0, 0.35),
 }
-GLOW = {"light_head": 0.35, "light_tail": 0.25}
+GLOW = {"screen_ui": 0.9, "light_head": 0.35, "light_tail": 0.25}
 
 
 def material(name):
@@ -208,6 +209,26 @@ def inset(poly, d):
     return out
 
 
+def rounded(poly, r, n=5):
+    """볼록 다각형의 모서리를 둥글린다. r은 하나이거나 모서리마다 하나씩."""
+    out = []
+    for i, p in enumerate(poly):
+        k = r[i] if isinstance(r, (list, tuple)) else r
+        a, b = Vector(poly[i - 1]), Vector(poly[(i + 1) % len(poly)])
+        p = Vector(p)
+        u, v = (a - p), (b - p)
+        half = u.angle(v) / 2
+        d = min(k / math.tan(half), u.length * 0.49, v.length * 0.49)
+        if d < 1e-4:
+            out.append(tuple(p))
+            continue
+        s, e = p + u.normalized() * d, p + v.normalized() * d
+        for j in range(n + 1):
+            t = j / n
+            out.append(tuple(s * (1 - t) ** 2 + p * 2 * t * (1 - t) + e * t * t))
+    return out
+
+
 def circle(c, r, n=40):
     return [(c[0] + r * math.cos(2 * math.pi * k / n), c[1] + r * math.sin(2 * math.pi * k / n)) for k in range(n)]
 
@@ -381,6 +402,8 @@ class Skin:
         return (p.y, p.z) if view == "side" else (p.x, p.y) if view == "top" else (p.x, p.z)
 
     def facing(self, view, f):
+        if self.all_round:
+            return True
         n = f.normal
         return {"side": n.x > 0.25, "front": n.y < -0.25, "rear": n.y > 0.25, "top": n.z > 0.35}[view]
 
@@ -430,21 +453,27 @@ class Skin:
 
         return [f for f in self.bm.faces if self.facing(view, f) and inside(self.flat(view, f.calc_center_median())) and where(f.calc_center_median())]
 
-    def fill(self, poly, view, mat, where=None):
+    all_round = False
+
+    def fill(self, poly, view, mat, where=None, all_round=False):
+        """all_round면 그 방향을 보지 않는 면(지붕 윗면 등)까지 같은 선으로 자른다."""
+        self.all_round = all_round
         for f in self.cut(poly, view, where):
             f.material_index = self.index(mat)
+        self.all_round = False
 
     def shell(self, faces, depth, mat="lining", wall="trim", skip=("glass",), outside=False):
         """면 묶음의 안쪽 판과 둘레 두께. outside면 둘레 두께만(문이 빠진 자리의 문틀)."""
         drop = {self.names.index(n) for n in skip if n in self.names}
         keep = set(faces) if outside else {f for f in faces if f.material_index not in drop}
         bm = bmesh.new()
-        near, far = {}, {}
+        near, mid, far = {}, {}, {}
         for f in keep:
             for v in f.verts:
                 if v not in near:
                     n = self.normal_at(v.co)
                     near[v] = bm.verts.new(v.co - n * 0.0005)
+                    mid[v] = bm.verts.new(v.co - n * depth * 0.4)
                     far[v] = bm.verts.new(v.co - n * depth)
             if not outside:
                 bm.faces.new([far[v] for v in reversed(f.verts)]).material_index = 0
@@ -454,11 +483,13 @@ class Skin:
                 if sum(x in keep for x in e.link_faces) == 2 or all(abs(v.co.x) < 1e-5 for v in e.verts):
                     continue
                 a, b = loop.vert, loop.link_loop_next.vert
-                q = (near[b], near[a], far[a], far[b])
-                bm.faces.new(q[::-1] if outside else q).material_index = 1
+                # 창 둘레와 안쪽 절반은 고무 몰딩이라, 실내에서 차체색이 비치지 않는다.
+                window = any(x.material_index in drop for x in e.link_faces)
+                for q, slot in (((near[b], near[a], mid[a], mid[b]), 2 if window else 1), ((mid[b], mid[a], far[a], far[b]), 2)):
+                    bm.faces.new(q[::-1] if outside else q).material_index = slot
         for v in [v for v in bm.verts if not v.link_faces]:
             bm.verts.remove(v)
-        return finish(bm, "shell", [mat, wall], angle=40)
+        return finish(bm, "shell", [mat, wall, "trim"], angle=40)
 
     def door(self, poly, gap=0.005, depth=0.05, jamb=0.07):
         """문을 실제로 떼어 낸다. (문 부품 {1: 왼쪽, -1: 오른쪽}, 문틀)"""
@@ -542,6 +573,10 @@ class Skin:
 
     def drop(self, view, a, b, start=3.0):
         """2D 점을 곡면에 붙인다. (위치, 법선)"""
+        if isinstance(view, tuple):  # ("turn", 안쪽 x, 안쪽 y): 모서리를 돌아가며 비춘다. a는 뒤(0)나 앞(180)에서 옆(90)으로 도는 각도
+            u = Vector((math.sin(math.radians(a)), math.cos(math.radians(a)), 0))
+            loc, _, _, _ = self.bvh.ray_cast(Vector((view[1], view[2], b)) + u * start, -u)
+            return (loc, self.normal_at(loc)) if loc else None
         o, d = {"side": ((start, a, b), (-1, 0, 0)), "front": ((a, -start, b), (0, 1, 0)), "rear": ((a, start, b), (0, -1, 0)), "top": ((a, b, start), (0, 0, -1))}[view]
         loc, _, _, _ = self.bvh.ray_cast(Vector(o), Vector(d))
         if loc is None:
@@ -577,6 +612,31 @@ class Skin:
             prev = pair
         return finish(bm, "ribbon", [mat])
 
+    def strip(self, marks, zs, mats, lift=0.004, frame=None):
+        """차체 뒤나 앞을 돌아 옆까지 이어지는 등. marks: (보는 방향, 가로 자리) 목록, mats: 구간마다 재질."""
+        names = list(dict.fromkeys(mats))
+        bm = bmesh.new()
+        cols, edge = [], []
+        for view, a in marks:
+            hits = [self.drop(view, a, z) for z in zs]
+            cols.append([bm.verts.new(p + n * lift) for p, n in hits])
+            edge.append([p + n * lift for p, n in hits])
+        flip = None
+        for i, (a, b) in enumerate(zip(cols, cols[1:])):
+            for k in range(len(zs) - 1):
+                f = bm.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
+                f.material_index = names.index(mats[i])
+                if flip is None:
+                    f.normal_update()
+                    flip = f.normal.dot(self.normal_at(f.calc_center_median())) < 0
+        if flip:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        out = [finish(bm, "strip", names, angle=60)]
+        if frame:
+            loop = [c[0] for c in edge] + edge[-1][1:-1] + [c[-1] for c in reversed(edge)]
+            out.append(tube(loop, frame[0], frame[1], sides=6))
+        return out
+
     def rail(self, view, path, radius, mat, step=0.03, out=0.0, flat=1.0, closed=False):
         """곡면에 붙은 둥근 몰딩."""
         pts = [p + n * out for p, n in self.trace(view, path, step)]
@@ -606,7 +666,14 @@ class Skin:
                     seen.add(nxt[0])
                     w = nxt[0].other_vert(v)
                     chain.append(w) if end else chain.insert(0, w)
-            pts = [v.co + self.normal_at(v.co) * radius * 0.25 for v in chain]
+            # 자를 때 생긴 아주 짧은 토막은 건너뛰어 테두리가 울지 않게 한다
+            pts = []
+            for v in chain:
+                p = v.co + self.normal_at(v.co) * radius * 0.25
+                if not pts or (p - pts[-1]).length > radius * 0.7:
+                    pts.append(p)
+            if len(pts) > 3 and (chain[0].co - chain[-1].co).length < 1e-4:
+                pts[-1] = pts[0].copy()
             if len(pts) < 4 or (keep and not keep(sum(pts, Vector()) / len(pts))):
                 continue
             loop = (pts[0] - pts[-1]).length < 1e-4
@@ -746,6 +813,47 @@ def dial(at, r, tilt=0, face="gap", ring="chrome", needle=40):
 
 # ---- 묶기, 미리보기, 내보내기
 
+class Car:
+    """차체와 두 문에 부품을 나눠 담는다. 모든 부품은 오른쪽(x>0)만 만들고 뒤집어 붙인다."""
+
+    def __init__(self):
+        self.body, self.doors = [], {1: [], -1: []}
+
+    def add(self, *parts):
+        """가운데에 있거나 이미 좌우가 다 있는 부품."""
+        for p in parts:
+            self.body.extend(p if isinstance(p, (list, tuple)) else [p])
+
+    def pair(self, *parts, door=False):
+        for p in parts:
+            for o in p if isinstance(p, (list, tuple)) else [p]:
+                a, b = both(o)
+                if door:
+                    self.doors[1].append(a)
+                    self.doors[-1].append(b)
+                else:
+                    self.body += [a, b]
+
+    def open_door(self, skin, poly, **options):
+        parts, frame = skin.door(poly, **options)
+        for s in (1, -1):
+            self.doors[s] += parts[s]
+        self.pair(frame)
+
+    def finish(self, name, hinge):
+        """hinge: 오른쪽 문 경첩 자리."""
+        join(self.body, "body")
+        join(self.doors[1], "door_l", hinge)
+        join(self.doors[-1], "door_r", (-hinge[0], *hinge[1:]))
+        bpy.context.view_layer.update()
+        parts = [o for o in bpy.data.objects if o.type == "MESH"]
+        tris = sum(len(p.vertices) - 2 for o in parts for p in o.data.polygons)
+        pts = [o.matrix_world @ v.co for o in parts for v in o.data.vertices]
+        size = [max(p[i] for p in pts) - min(p[i] for p in pts) for i in (1, 0, 2)]
+        print(f"MODEL {name} tris {tris} size {size[0]:.3f} x {size[1]:.3f} x {size[2]:.3f}", flush=True)
+
+
+
 def join(objs, name, origin=None):
     objs = [o for o in objs if o]
     vl = bpy.context.view_layer
@@ -763,17 +871,20 @@ def join(objs, name, origin=None):
     return o
 
 
-def place_wheels(make, front, rear):
-    """front/rear: (x, y, z, 크기 배율). 오른쪽 바퀴를 만들고 왼쪽은 뒤집어 쓴다."""
-    out = []
+def place_wheels(make, front, rear, same=False):
+    """front/rear: (x, y, z, 크기 배율). 바퀴 하나를 만들어 좌우가 같이 쓴다. 앞뒤 크기도 같으면 same."""
+    out, base = [], None
     for tag, (x, y, z, k) in (("f", front), ("r", rear)):
-        base = join(make(tag), f"wheel_{tag}l")
-        base.data.transform(Matrix.Scale(k, 4))
+        if base and same:
+            base = bpy.data.objects.new(f"wheel_{tag}l", base.data)
+            bpy.context.collection.objects.link(base)
+        else:
+            base = join(make(tag), f"wheel_{tag}l")
+            base.data.transform(Matrix.Scale(k, 4))
         base.matrix_world = Matrix.Translation((x, y, z))
-        other = bpy.data.objects.new(f"wheel_{tag}r", base.data.copy())
-        other.data.transform(Matrix.Rotation(math.pi, 4, "Z"))
+        other = bpy.data.objects.new(f"wheel_{tag}r", base.data)
         bpy.context.collection.objects.link(other)
-        other.matrix_world = Matrix.Translation((-x, y, z))
+        other.matrix_world = Matrix.Translation((-x, y, z)) @ Matrix.Rotation(math.pi, 4, "Z")
         out += [base, other]
     return out
 
@@ -805,7 +916,8 @@ def preview(path, shots, size=(900, 520), samples=48):
         keep.append(o)
     bpy.ops.mesh.primitive_plane_add(size=40)
     floor = bpy.context.object
-    floor.data.materials.append(material("plate"))
+    MATS["floor"] = ((0.55, 0.55, 0.53), 0.0, 0.6)
+    floor.data.materials.append(material("floor"))
     keep.append(floor)
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     sc.collection.objects.link(cam)

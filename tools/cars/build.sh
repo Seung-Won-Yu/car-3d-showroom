@@ -13,6 +13,9 @@ test -s "$work/raw.glb"
 mkdir -p "$out"
 cp "$work/ao.webp" "$work/floor.webp" "$out/"
 cd "$work"
-npx --yes @gltf-transform/cli@4.5.1 meshopt raw.glb car.glb --level high --quantize-position 14 --quantize-texcoord 13 --quantize-normal 10 > /dev/null
+gltf() { npx --yes @gltf-transform/cli@4.5.1 "$@" > /dev/null; }
+# 삼각형 수는 줄이지 않는다. 위치 오차만 보고 줄여서 차체 반사가 찢어진다.
+gltf weld raw.glb weld.glb
+gltf meshopt weld.glb car.glb --level high --quantize-position 14 --quantize-texcoord 13 --quantize-normal 10
 cp car.glb "$out/car.glb"
 ls -l "$out" | awk 'NR > 1 { print $5, $9 }'

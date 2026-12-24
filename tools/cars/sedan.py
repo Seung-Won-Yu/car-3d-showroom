@@ -252,7 +252,7 @@ def make(tag):
     return parts
 
 
-wheels = place_wheels(make, (0.728, FA, WR, 1), (0.728, RA, WR, 1))
+wheels = place_wheels(make, (0.728, FA, WR, 1), (0.728, RA, WR, 1), same=True)
 join(body, "body")
 join(doors[1], "door_l", (0.82, -0.645, 0.6))
 join(doors[-1], "door_r", (-0.82, -0.645, 0.6))

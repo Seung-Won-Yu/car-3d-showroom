@@ -50,6 +50,15 @@ function buildChoices(host, group, items, onPick) {
 function check(group, id) {
   const input = app.querySelector(`input[name="${group}"][value="${id}"]`);
   if (input) input.checked = true;
+  return input;
+}
+
+// 차 이름이 한 줄에 다 안 들어가면 옆으로 밀어서 본다. 고른 차의 앞 이름을 다른 글자와 같은 왼쪽 선에 맞춘다.
+function alignCar(label, smooth) {
+  const row = $("#cars");
+  const lead = label.previousElementSibling?.matches("label") ? label.previousElementSibling : label;
+  const left = lead.offsetLeft - parseFloat(getComputedStyle(row).paddingLeft);
+  row.scrollTo({ left, behavior: smooth && !calm.matches ? "smooth" : "instant" });
 }
 
 function say(text) {
@@ -73,7 +82,7 @@ function setDoors(open) {
 
 function describe() {
   nameEl.textContent = spec.name;
-  // 직접 만든 차는 출처 링크가 없다.
+  // 직접 만든 차는 출처 링크가 없고, 참고한 차가 있으면 비공식임을 밝힌다.
   if (spec.credit) {
     creditEl.href = spec.credit.url;
     creditEl.title = `${spec.credit.title}. 색, 유리, 크기를 고쳐서 써요.`;
@@ -81,9 +90,8 @@ function describe() {
     creditEl.removeAttribute("href");
     creditEl.removeAttribute("title");
   }
-  creditEl.textContent = spec.credit ? `모델 ${spec.credit.author}, CC BY 4.0` : "직접 만든 모델";
-  app.style.setProperty("--back-top", spec.backdrop[0]);
-  app.style.setProperty("--back-floor", spec.backdrop[1]);
+  if (spec.credit) creditEl.textContent = `모델 ${spec.credit.author}, CC BY 4.0`;
+  else creditEl.textContent = spec.basis ? `${spec.basis} 참고, 제조사와 관련 없는 모델` : "직접 만든 모델";
   doorButton.hidden = !spec.doorAngle;
 }
 
@@ -123,7 +131,7 @@ async function pickView(next) {
 async function pickCar(id, { first = false } = {}) {
   const mine = ++turn;
   spec = cars.find((car) => car.id === id);
-  check("car", id);
+  alignCar(check("car", id).parentElement, !first);
   describe();
   buildChoices($("#paints"), "paint", spec.paints, (paintId) => {
     if (stage.car?.spec !== spec) return;
@@ -160,15 +168,33 @@ async function pickCar(id, { first = false } = {}) {
   }
 }
 
-// 첫 차가 나온 뒤 한가할 때 다음 차를 하나씩 받아 둔다. 데이터 절약 모드에서는 고를 때만 받는다.
-let preloading = false;
+// 한가할 때 바로 옆 차 두 대만 미리 받아 둔다. 데이터 절약 모드에서는 고를 때만 받는다.
 async function preload() {
-  if (preloading || navigator.connection?.saveData) return;
-  preloading = true;
-  for (const car of cars) {
+  if (navigator.connection?.saveData) return;
+  const mine = turn;
+  const at = cars.indexOf(spec);
+  for (const car of [cars[at + 1], cars[at - 1]].filter(Boolean)) {
     await new Promise((resolve) => (window.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 2500 }) : setTimeout(resolve, 900)));
+    if (mine !== turn) return;
     await stage.load(car).catch(() => {});
   }
+}
+
+// 이름에 마우스를 올리거나 손가락을 대는 순간부터 받기 시작한다.
+function bindIntent() {
+  const row = $("#cars");
+  const start = (event) => {
+    const car = cars.find(({ id }) => id === event.target.closest?.("label")?.firstElementChild?.value);
+    if (car && !navigator.connection?.saveData) stage.load(car).catch(() => {});
+  };
+  row.addEventListener("pointerover", (event) => event.pointerType === "mouse" && start(event));
+  row.addEventListener("click", start);
+  const edges = () => {
+    row.dataset.before = String(row.scrollLeft > 4);
+    row.dataset.after = String(row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
+  };
+  row.addEventListener("scroll", edges, { passive: true });
+  new ResizeObserver(edges).observe(row);
 }
 
 // ---- 손과 마우스, 키보드
@@ -272,6 +298,7 @@ function start() {
   buildChoices($("#views"), "view", VIEWS, pickView);
   check("view", view);
   bindPointer();
+  bindIntent();
 
   spinButton.addEventListener("click", () => {
     const on = !stage.rig.spinOn;
