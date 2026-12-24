@@ -1,6 +1,7 @@
 import "./styles.css";
 import { cars } from "./cars.js";
 import { Cockpit } from "./cockpit.js";
+import { nextFrame } from "./motion.js";
 import { bindPointer } from "./pointer.js";
 import { Spots } from "./spots.js";
 import { Stage } from "./stage.js";
@@ -190,7 +191,13 @@ async function pickCar(id, { first = false, paint } = {}) {
 
   try {
     app.dataset.ready = "false";
-    const [car] = await Promise.all([stage.load(spec, first ? progress : undefined), wait(first || calm.matches ? 0 : 200)]);
+    const shown = nextFrame(); // 어두워지기 시작한 화면이 나간 뒤에 무거운 일을 한다
+    const faded = shown.then(() => wait(first || calm.matches ? 0 : 200));
+    const car = await stage.load(spec, first ? progress : undefined);
+    await shown;
+    if (mine !== turn) return;
+    stage.studio.brew(spec.place.light);
+    await faded;
     if (mine !== turn) return;
     clearTimeout(late);
     if (paint) car.paint(paint, { instant: true });
@@ -221,14 +228,17 @@ const saving = () => navigator.connection?.saveData;
 
 // 한가할 때 시승 코스를 준비하고 바로 옆 차 두 대를 미리 받아 둔다. 달리는 동안에는 하지 않는다.
 async function preload() {
-  const mine = turn;
+  const mine = spec;
+  const free = () => spec === mine && !cockpit.on;
+  await wait(1200); // 차가 굴러 들어와 서는 동안에는 다른 일을 하지 않는다
   await idle();
+  if (!free()) return;
   await cockpit.prepare();
   if (saving()) return;
-  const at = cars.indexOf(spec);
+  const at = cars.indexOf(mine);
   for (const car of [cars[at + 1], cars[at - 1]].filter(Boolean)) {
     await idle();
-    if (mine !== turn || cockpit.on) return;
+    if (!free()) return;
     await stage.load(car).catch(() => {});
   }
 }
@@ -298,7 +308,7 @@ function hover(x, y) {
 
 function startDrive() {
   if (!ready() || cockpit.on || app.dataset.ready !== "true") return;
-  turn += 1; // 옆 차를 미리 받던 일도 멈춘다
+  turn += 1; // 기다리던 화면 전환을 그만둔다
   endCloseUp();
   setDoors(false);
   delete canvas.dataset.over;
@@ -372,6 +382,8 @@ function start() {
   window.addEventListener("keydown", (event) => event.key === "Escape" && closeUp && pickView("exterior"));
   doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));
   $("#drive").addEventListener("click", startDrive);
+  // 차가 뜨자마자 누르러 가면 한가할 때까지 기다리지 않고 바로 준비한다.
+  for (const type of ["pointerenter", "focus"]) $("#drive").addEventListener(type, () => ready() && !cockpit.on && cockpit.prepare());
   new ResizeObserver(() => stage.car && measure()).observe(app);
   window.addEventListener("hashchange", () => {
     if (cockpit.on) return;
