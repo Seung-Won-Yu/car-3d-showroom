@@ -38,6 +38,7 @@ export class Drive {
   async prepare() {
     this.ready ??= this.stage.prepare(this.course.root);
     await this.ready;
+    this.stage.renderer.initRenderTarget(this.stage.rear.target);
     await this.ghost.shape(this.stage.car);
   }
 
@@ -49,6 +50,7 @@ export class Drive {
     this.ghost.wear(this.car);
     this.cockpit = cockpit;
     course.level = this.calm.matches ? 1 : 0;
+    course.side.wear(this.car.spec.place.lamp);
     this.car.dry();
     // 카메라는 보던 자리에서 이어서 차 뒤로 돌아간다.
     this.now = { ...stage.rig.now };
@@ -119,6 +121,11 @@ export class Drive {
   // 브레이크등과 후진등
   get lamps() {
     return { brake: this.brake, reverse: Number(this.body.ahead < -0.2) };
+  }
+
+  // 가로등 아래를 지나는 정도(0~1). 밤에 차와 실내가 잠깐 밝아진다
+  get glow() {
+    return this.course.side.over(this.body.x, this.body.z);
   }
 
   get speed() {
@@ -226,9 +233,29 @@ export class Drive {
       this.onEvent("hit");
     }
 
+    const post = course.side.bump(body, car.spec.size);
+    if (post) this.bounce(post);
+
     if (!course.crossing(this.gate, before, body)) return;
     course.beat = 1;
     this.passGate();
+  }
+
+  // 가로등 기둥에 부딪히면 튕겨 나온다.
+  bounce({ x, z, depth }) {
+    const { body } = this;
+    body.x += x * depth;
+    body.z += z * depth;
+    const into = this.vx * x + this.vz * z;
+    if (into >= 0) return;
+    this.vx -= into * 1.3 * x;
+    this.vz -= into * 1.3 * z;
+    const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
+    body.ahead = this.vx * sin + this.vz * cos;
+    body.across = this.vx * cos - this.vz * sin;
+    if (into > -0.8) return;
+    this.shake = Math.min(1, this.shake + 0.5);
+    this.onEvent("bump");
   }
 
   passGate(missed = false) {

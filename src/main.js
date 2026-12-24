@@ -113,6 +113,7 @@ function setDark(on) {
 function tint() {
   const { place } = spec;
   for (const part of ["top", "haze", "floor"]) app.style.setProperty(`--day-${part}`, place[part]);
+  app.style.setProperty("--night-haze", place.night);
   app.dataset.deep = String(Boolean(place.deep));
   $('meta[name="theme-color"]').content = stage.dark ? "#08090a" : place.top;
 }

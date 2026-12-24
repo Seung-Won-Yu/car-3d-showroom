@@ -4,7 +4,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { Car } from "./car.js";
 import { parked } from "./gauges.js";
-import { moving, nextFrame, paced, smooth, spring } from "./motion.js";
+import { RearView } from "./mirror.js";
+import { mix, moving, nextFrame, paced, smooth, spring } from "./motion.js";
 import { Rig } from "./rig.js";
 import { Studio } from "./studio.js";
 
@@ -19,6 +20,7 @@ export class Stage {
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV; // 셰이더마다 결과를 기다리느라 멈추지 않게 한다
     this.renderer.toneMappingExposure = 1.02;
     this.studio = new Studio(this.renderer);
+    this.rear = new RearView(this.renderer);
     this.scene = new Scene();
     this.camera = new PerspectiveCamera(28, 1, 0.05, 240);
     this.rig = new Rig(this.camera);
@@ -139,10 +141,17 @@ export class Stage {
     const { dark } = this.now;
     const { studio, inside } = this;
     const night = dark > 0.5;
-    this.scene.environment = (night ? studio.night : studio.day).texture;
-    const full = night ? (inside ? 3 : 1.4) : inside ? 1.9 : 1;
-    this.scene.environmentIntensity = full * Math.max(0.03, night ? smooth(dark, 0.55, 1) : 1 - smooth(dark, 0, 0.45));
+    const lamp = (this.pilot.glow ?? 0) * dark; // 가로등 아래를 지나는 순간
+    if (inside) {
+      // 실내는 밤에도 낮 조명을 낮춰서 쓴다. 가는 등만 남기면 핸들과 좌석이 보이지 않는다.
+      this.scene.environment = studio.day.texture;
+      this.scene.environmentIntensity = mix(1.9, this.car?.spec.place.deep ? 1.5 : 0.85, smooth(dark, 0, 0.8)) + lamp * 0.8;
+    } else {
+      this.scene.environment = (night ? studio.night : studio.day).texture;
+      this.scene.environmentIntensity = (night ? 1.4 + lamp * 1.6 : 1) * Math.max(0.03, night ? smooth(dark, 0.55, 1) : 1 - smooth(dark, 0, 0.45));
+    }
     this.car?.setLights(smooth(dark, 0.4, 0.62), this.pilot.lamps);
+    if (this.car) this.rear.tint(this.car.spec.place, dark);
   }
 
   // 화면의 한 점에 있는 부분: "door", "wheel", "lamp" 또는 null
@@ -221,6 +230,7 @@ export class Stage {
     alive = this.car.gauges.show(this.pilot.dash ?? parked(), { seated: this.inside, now }) || alive;
 
     this.useRatio(alive ? this.motionRatio : this.full);
+    this.rear.draw(this.scene, this.car, this.camera, this.inside && this.pilot !== this.rig);
     this.renderer.render(this.scene, this.camera);
     this.onDraw?.();
 

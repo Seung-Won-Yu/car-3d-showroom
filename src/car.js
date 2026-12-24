@@ -16,6 +16,7 @@ import {
   Matrix4,
 } from "three";
 import { Gauges } from "./gauges.js";
+import { aimMirrors, silver } from "./mirror.js";
 import { clamp, moving, spring, sway } from "./motion.js";
 import { flare, floorLight } from "./studio.js";
 
@@ -136,6 +137,7 @@ export class Car {
 
     const materials = new Map();
     const lamps = [];
+    const mirrors = [];
     this.screens = [];
     this.needles = [];
     model.updateMatrixWorld(true);
@@ -148,11 +150,13 @@ export class Car {
       if (!materials.has(key)) materials.set(key, this.finish(source, onDoor, anisotropy));
       node.material = materials.get(key);
       if (CLEAR.test(source.name)) node.renderOrder = 2;
+      if (source.name === "mirror") mirrors.push(node);
       if (/^light_(head|tail)$/.test(source.name)) lamps.push(node);
       if (/^screen_(?!ui|dim)/.test(source.name)) this.screens.push(node);
     });
     this.materials = [...materials.values()];
     this.measureLamps(lamps);
+    this.mirrors = aimMirrors(mirrors, spec.views.interior.target);
     this.sortParts(model);
     this.root.updateMatrixWorld(true);
     // 문이 닫혀 있고 바퀴가 바로 선 지금의 자리를 적어 둔다.
@@ -169,6 +173,7 @@ export class Car {
 
   finish(source, onDoor, anisotropy) {
     const { name } = source;
+    if (name === "mirror") return silver();
     let material;
     if (name.startsWith("glass")) {
       material = new MeshStandardMaterial({ name, color: 0x0c1114, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false });

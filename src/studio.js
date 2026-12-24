@@ -97,23 +97,31 @@ export class Studio {
     this.renew();
   }
 
-  // 차에 맞는 낮 조명을 굽는다. 한 장이 커서(약 25MB) 쓰던 것은 버린다.
+  // 다음 차의 낮 조명을 미리 굽는다. 차가 바뀌는 순간에 굽는 일까지 몰리지 않게 한다.
+  brew(kind) {
+    if (kind === this.next?.kind) return;
+    this.next?.day.dispose();
+    this.next = kind === this.kind ? null : { kind, day: bake(this.renderer, DAY[kind]) };
+  }
+
+  // 한 장이 커서(약 25MB) 쓰던 조명은 버린다.
   use(kind) {
-    if (kind === this.kind) return;
-    this.kind = kind;
+    this.brew(kind);
+    if (!this.next) return;
     this.day.dispose();
-    this.day = bake(this.renderer, DAY[kind]);
+    Object.assign(this, this.next, { next: null });
   }
 
   // GPU에 올려 둔 것이 사라졌을 때도 다시 부른다.
   renew() {
+    this.next = null;
     this.day = bake(this.renderer, DAY[this.kind]);
     this.night = bake(this.renderer, NIGHT);
   }
 }
 
 // ---- 불빛: 뒤 배경(CSS)에 빛을 더하기만 하고 가리지 않는 재질
-const glowing = {
+export const glowing = {
   transparent: true,
   depthWrite: false,
   toneMapped: false,

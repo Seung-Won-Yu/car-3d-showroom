@@ -138,6 +138,9 @@ export class Cockpit {
       navigator.vibrate?.(18);
       sound.cone(drive.speed);
       this.say(`고깔 ${drive.hits}개, ${drive.hits}초를 더해요.`);
+    } else if (type === "bump") {
+      navigator.vibrate?.(40);
+      sound.cone(9);
     } else if (type === "off") {
       this.say(ASTRAY, 0);
     } else if (type === "on") {

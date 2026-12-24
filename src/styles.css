@@ -66,7 +66,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   transition: --sky-line 900ms var(--out), --sky-top 520ms ease, --sky-haze 520ms ease, --sky-floor 520ms ease;
 }
 
-#app[data-dark="true"] { --back-top: #08090a; --back-haze: #0b0d0f; --back-floor: #14171a; }
+#app[data-dark="true"] { --back-top: #08090a; --back-haze: var(--night-haze, #0b0d0f); --back-floor: #14171a; }
 #app:is([data-dark="true"], [data-deep="true"], [data-view="interior"]) { --ink: #f5f6f6; --paper: #111315; }
 #app[data-view="interior"] { --muted: #b9bfc2; }
 #app[data-view="interior"] { --scrim: #0b0d0e; --scrim-stop: 32%; }
