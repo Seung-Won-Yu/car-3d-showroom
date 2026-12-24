@@ -4,17 +4,18 @@ import math
 
 import bpy
 import numpy as np
-from carkit import MATS, beam, loft, rbox, revolve, rounded, smooth_path, stick, tube
+from carkit import beam, loft, rbox, revolve, rounded, smooth_path, stick, tube
 from mathutils import Matrix, Vector
 
-MATS.update({
+# 재질: (색, 금속, 거칠기)
+LOOKS = {
     "suede": ((0.030, 0.032, 0.037), 0.0, 0.95), "panel": ((0.070, 0.073, 0.080), 0.0, 0.85), "carbon": ((1, 1, 1), 0.0, 0.32),
     "alu": ((0.36, 0.37, 0.39), 1.0, 0.42), "alu_dark": ((0.10, 0.10, 0.108), 1.0, 0.45), "plastic": ((0.014, 0.014, 0.015), 0.0, 0.55),
     "bare": ((0.050, 0.050, 0.054), 0.5, 0.55), "cage": ((0.020, 0.020, 0.022), 0.4, 0.38), "accent": ((0.10, 0.36, 0.56), 0.0, 0.5),
     "belt": ((0.022, 0.023, 0.026), 0.0, 0.8), "red": ((0.42, 0.012, 0.010), 0.0, 0.4), "screen": ((0.006, 0.008, 0.010), 0.0, 0.1),
-    "seam": ((0.010, 0.010, 0.011), 0.0, 0.9), "screen_drive": ((0, 0, 0), 0.0, 0.3), "screen_dim": ((0.09, 0.14, 0.17), 0.0, 0.4),
-})
-USED = "suede panel carbon alu alu_dark plastic bare cage accent belt red screen screen_drive screen_dim seam mirror".split()
+    "screen_drive": ((0, 0, 0), 0.0, 0.3), "screen_dim": ((0.09, 0.14, 0.17), 0.0, 0.4), "seam": ((0.010, 0.010, 0.011), 0.0, 0.9),
+    "mirror": ((0.8, 0.8, 0.82), 1.0, 0.03),
+}
 
 at = lambda x, y, z: (x, -z, y)
 box = lambda size, p, mat, bevel=0.004, seg=2, rot=(0, 0, 0): rbox((size[0], size[2], size[1]), at(*p), mat, bevel, seg, rot)  # size: 너비, 높이, 길이
@@ -225,7 +226,7 @@ def bucket(x):
 # ---- 롤케이지, 바닥, 천장, 뒤
 
 def cage():
-    run = lambda points, r=0.019, closed=False: tube(smooth_path([at(*p) for p in points], 6), r, "cage", sides=12)
+    run = lambda points, r=0.019: tube(smooth_path([at(*p) for p in points], 6), r, "cage", sides=12)
     bar = lambda a, b, r=0.016: tube([at(*a), at(*b)], r, "cage", sides=12)
     parts = []
     for s in (-1, 1):
@@ -317,7 +318,6 @@ def build(car):
     car.add([*dashboard(), *console(), *column, *pedals(0.37), *bucket(0.37), *bucket(-0.37), *cage(), *room()])
     car.add(door(1), "door_l")
     car.add(door(-1), "door_r")
-    for name in USED:
-        color, metal, rough = MATS[name]
+    for name, (color, metal, rough) in LOOKS.items():
         more = {"carbon": {"maps": {"color": 128}}, "suede": {"maps": {"normal": 128}}, "screen_dim": {"glow": [0.05, 0.08, 0.10]}}.get(name, {})
         car.look(name, name, color=list(color), metal=metal, rough=rough, error=0, **more)
