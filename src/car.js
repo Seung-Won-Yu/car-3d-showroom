@@ -11,6 +11,7 @@ import {
   PlaneGeometry,
   Quaternion,
   Ray,
+  ShaderChunk,
   Vector3,
   Matrix4,
 } from "three";
@@ -18,6 +19,7 @@ import { clamp, moving, spring, sway } from "./motion.js";
 import { flare, floorLight } from "./studio.js";
 
 const CLEAR = /^(glass|lens)/;
+const PAINT = /^paint(_mask)?$/; // 고른 색으로 칠하는 재질. paint2는 그대로 둔다
 const PAINTED = -1e4; // 색이 다 칠해진 상태
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
@@ -26,19 +28,48 @@ const ray = new Ray();
 const inverse = new Matrix4();
 const hit = new Vector3();
 
-// 색을 바꾸면 앞에서 뒤로 칠해지듯 넘어간다. 지나는 자리는 잠깐 밝게 빛난다.
-function sweepable(material, sweep) {
+// 구워 둔 그늘을 꼭짓점에서 읽는다. three.js가 그늘 그림(aoMap)에 하는 계산을 그대로 쓴다.
+const SHADE = ShaderChunk.aomap_fragment
+  .replace("#ifdef USE_AOMAP", "#if 1")
+  .replace("texture2D( aoMap, vAoMapUv ).r", "vShade")
+  .replace("aoMapIntensity", "shadeLevel");
+
+// 재질에 그늘과 색칠을 더한다.
+// 색을 바꾸면 앞에서 뒤로 칠해지듯 넘어가고, 지나는 자리는 잠깐 밝게 빛난다.
+// masked: 한 그림에 차체와 다른 부분이 섞인 차. 칠할 자리는 그림의 투명도(0.25~1)에 적혀 있다.
+function dress(material, { shade, sweep, coat, masked }) {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, sweep);
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vAlong;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvAlong = (modelMatrix * vec4(transformed, 1.0)).z + transformed.y * 0.12;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vAlong; uniform vec3 paintFrom; uniform float paintAt;")
-      .replace("#include <color_fragment>", `#include <color_fragment>
-        float fresh = smoothstep(paintAt - 0.12, paintAt + 0.12, vAlong);
-        diffuseColor.rgb = mix(paintFrom, diffuseColor.rgb, fresh) + fresh * (1.0 - fresh) * 0.9;`);
+    Object.assign(shader.uniforms, shade && { shadeLevel: shade }, sweep, coat);
+    let { vertexShader: vertex, fragmentShader: fragment } = shader;
+    if (shade) {
+      vertex = vertex.replace("#include <common>", "#include <common>\nattribute float _ao; varying float vShade;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvShade = _ao;");
+      fragment = fragment.replace("#include <common>", "#include <common>\nvarying float vShade; uniform float shadeLevel;").replace("#include <aomap_fragment>", SHADE);
+    }
+    if (sweep) {
+      vertex = vertex
+        .replace("#include <common>", "#include <common>\nvarying float vAlong;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvAlong = (modelMatrix * vec4(transformed, 1.0)).z + transformed.y * 0.12;");
+      fragment = fragment
+        .replace("#include <common>", `#include <common>
+          varying float vAlong; uniform vec3 paintFrom; uniform float paintAt;
+          vec3 sprayed(vec3 color) {
+            float fresh = smoothstep(paintAt - 0.12, paintAt + 0.12, vAlong);
+            return mix(paintFrom, color, fresh) + fresh * (1.0 - fresh) * 0.9;
+          }`);
+      fragment = masked
+        ? fragment
+            .replace("#include <common>", "#include <common>\nuniform float coatMetal; uniform float coatRough;")
+            .replace("#include <map_fragment>", `vec4 sheet = texture2D(map, vMapUv);
+              float painted = clamp((sheet.a - 0.25) / 0.75, 0.0, 1.0);
+              diffuseColor.rgb = mix(sheet.rgb, sheet.rgb * sprayed(diffuse), painted);`)
+            .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, coatRough, painted); metalnessFactor = mix(metalnessFactor, coatMetal, painted);")
+            .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nmaterial.clearcoat *= painted;")
+        : fragment.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = sprayed(diffuseColor.rgb);");
+    }
+    shader.vertexShader = vertex;
+    shader.fragmentShader = fragment;
   };
+  material.customProgramCacheKey = () => `${Boolean(shade)}:${Boolean(sweep)}:${Boolean(masked)}`;
 }
 
 // 뒤에 달린 흰 등은 전조등과 재질이 같아서 따로 떼어 낸다. 후진할 때만 켠다.
@@ -85,7 +116,7 @@ function lampBox(nodes, facing) {
 }
 
 export class Car {
-  constructor(spec, model, ao, floor, anisotropy) {
+  constructor(spec, model, floor, anisotropy) {
     this.spec = spec;
     this.root = new Group();
     this.chassis = new Group(); // 서스펜션 위에서 흔들리는 부분. 바퀴와 그림자는 바닥에 붙어 있다.
@@ -96,6 +127,7 @@ export class Car {
     this.open = false;
     this.steer = 0;
     this.sweep = { paintFrom: { value: new Color() }, paintAt: { value: -9 } };
+    this.coat = { coatMetal: { value: 0.35 }, coatRough: { value: 0.42 } };
     this.now = { roll: 0, door: 0, steer: 0, pitch: 0, lean: 0, paint: -9 };
     this.vel = { roll: 0, door: 0, steer: 0, pitch: 0, lean: 0, paint: 0 };
 
@@ -105,13 +137,11 @@ export class Car {
     splitReverseLamps(model);
     model.traverse((node) => {
       if (!node.isMesh) return;
-      const baked = Boolean(node.geometry.attributes.uv1);
       const source = node.material;
       const onDoor = [node, node.parent, node.parent?.parent].some((owner) => owner?.name.startsWith("door"));
-      const key = `${source.uuid}:${baked}:${onDoor}`;
-      if (!materials.has(key)) materials.set(key, this.finish(source, baked ? ao : null, anisotropy));
+      const key = `${source.uuid}:${onDoor}`;
+      if (!materials.has(key)) materials.set(key, this.finish(source, onDoor, anisotropy));
       node.material = materials.get(key);
-      node.material.userData.onDoor = onDoor;
       if (CLEAR.test(source.name)) node.renderOrder = 2;
       if (/^light_(head|tail)$/.test(source.name)) lamps.push(node);
     });
@@ -125,25 +155,17 @@ export class Car {
 
   // ---- 만들기
 
-  finish(source, ao, anisotropy) {
+  finish(source, onDoor, anisotropy) {
     const { name } = source;
     let material;
     if (name.startsWith("glass")) {
       material = new MeshStandardMaterial({ name, color: 0x0c1114, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false });
     } else if (name === "lens") {
       material = new MeshStandardMaterial({ name, color: 0xe8edf0, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.24, depthWrite: false });
-    } else if (name === "paint" || name === "paint2") {
-      material = new MeshPhysicalMaterial({
-        name,
-        color: source.color,
-        map: source.map,
-        normalMap: source.normalMap,
-        metalness: 0.35,
-        roughness: 0.42,
-        clearcoat: 1,
-        clearcoatRoughness: 0.03,
-      });
-      if (name === "paint") sweepable(material, this.sweep);
+    } else if (name.startsWith("paint")) {
+      material = new MeshPhysicalMaterial({ name, color: source.color, metalness: 0.35, roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.03 });
+      for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"]) material[key] = source[key] ?? null;
+      if (name === "paint_mask") material.metalness = material.roughness = 1; // 칠하지 않은 자리는 그림에 적힌 값을 따른다
     } else {
       material = new MeshStandardMaterial();
       for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "alphaMap"]) material[key] = source[key] ?? null;
@@ -158,13 +180,19 @@ export class Car {
       material.transparent = source.transparent;
       material.opacity = source.opacity;
       material.alphaTest = source.alphaTest;
+      material.depthWrite = source.depthWrite;
       if (name === "gauge") material.emissive.setRGB(0.55, 0.5, 0.42);
       material.userData.glow = name === "gauge" ? 0 : material.emissiveIntensity;
       // 모델마다 불빛 색의 세기가 달라서, 켰을 때 같은 밝기가 되도록 맞춘다.
       material.userData.boost = 1 / Math.max(material.emissive.r, material.emissive.g, material.emissive.b, 0.01);
     }
     material.side = source.side;
-    if (ao && !CLEAR.test(name)) material.aoMap = ao;
+    if (!CLEAR.test(name)) {
+      material.userData.onDoor = onDoor;
+      material.userData.shade = { value: 1 };
+      const painted = PAINT.test(name);
+      dress(material, { shade: material.userData.shade, sweep: painted && this.sweep, coat: painted && this.coat, masked: name === "paint_mask" });
+    }
     for (const value of Object.values(material)) if (value?.isTexture) value.anisotropy = anisotropy;
     return material;
   }
@@ -246,13 +274,15 @@ export class Car {
     if (paint.id === this.paintId) return;
     this.paintId = paint.id;
     const edge = this.spec.size[2] / 2 + 0.4;
+    const { metal = 0.35, rough = 0.42 } = paint;
     for (const material of this.materials) {
-      if (material.name !== "paint") continue;
+      if (!PAINT.test(material.name)) continue;
       this.sweep.paintFrom.value.copy(material.color);
       material.color.set(paint.color);
-      material.metalness = paint.metal ?? 0.35;
-      material.roughness = paint.rough ?? 0.42;
+      if (material.name === "paint") Object.assign(material, { metalness: metal, roughness: rough });
     }
+    this.coat.coatMetal.value = metal;
+    this.coat.coatRough.value = rough;
     this.now.paint = instant ? -edge : edge;
     this.vel.paint = 0;
     this.sweep.paintAt.value = instant ? PAINTED : edge;
@@ -269,7 +299,8 @@ export class Car {
   // 음영은 문을 닫은 채로 구웠으니 문이 열리는 만큼 문 안쪽 음영을 걷어 낸다.
   shade() {
     for (const material of this.materials) {
-      if (material.aoMap) material.aoMapIntensity = (this.inside ? 0.7 : 1) * (material.userData.onDoor ? 1 - 0.75 * this.now.door : 1);
+      const { shade, onDoor } = material.userData;
+      if (shade) shade.value = (this.inside ? 0.7 : 1) * (onDoor ? 1 - 0.75 * this.now.door : 1);
     }
   }
 

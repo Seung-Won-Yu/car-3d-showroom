@@ -96,7 +96,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   position: absolute;
   inset: 0 0 -40px;
   z-index: -1;
-  background: radial-gradient(420px 130% at 0 0, #0b0d0e 45%, transparent), radial-gradient(420px 130% at 100% 0, #0b0d0e 45%, transparent);
+  background: radial-gradient(420px 100% at 0 0, #0b0d0e 30%, transparent), radial-gradient(420px 100% at 100% 0, #0b0d0e 30%, transparent);
   opacity: 0.74;
 }
 
@@ -122,7 +122,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 
 .about { grid-area: about; }
 #car-line { min-height: 1.5em; margin-top: 2px; font-size: 0.9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.quiet { display: inline-block; font-size: 0.8125rem; color: var(--muted); text-decoration: none; padding-block: 4px; }
+.quiet { display: inline-block; font-size: 0.8125rem; color: var(--muted); text-decoration: none; padding-block: 4px; word-break: keep-all; }
 .retry { padding: 0; border: 0; background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
 /* 화면에서 하나뿐인 채운 버튼 */
@@ -189,7 +189,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
   grid-area: cars;
   position: relative;
   display: flex;
-  gap: 18px;
+  gap: 12px;
   margin-inline: calc(var(--edge) * -1);
   padding-inline: var(--edge);
   overflow-x: auto;
@@ -205,12 +205,13 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .slot {
   position: relative;
   display: grid;
-  flex: none;
-  width: 84px;
+  flex: 1 0 70px;
+  max-width: 100px;
   padding: 6px 0 12px;
   font-size: 0.8125rem;
   font-weight: 500;
   color: var(--muted);
+  white-space: nowrap;
   cursor: pointer;
   transition: color 160ms ease;
 }
@@ -287,7 +288,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
   .tabs, .hud-tools { gap: 28px; }
   .tab::before { inset: 0 -14px; }
   .garage { gap: 22px; }
-  .slot { width: 92px; }
+  .slot { flex: none; width: 116px; max-width: none; }
 }
 
 /* 넓은 화면: 이름은 왼쪽, 고르는 것은 오른쪽 */
@@ -309,8 +310,8 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
   .panel::before { top: -40px; }
   h2 { font-size: 1.5rem; }
   .about { align-self: center; line-height: 1.4; white-space: nowrap; overflow: hidden; }
-  #car-line { margin-top: 0; font-size: 0.8125rem; }
-  .quiet { padding-block: 0; }
+  #car-line { margin-top: 0; font-size: 0.8125rem; text-wrap: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quiet { padding-block: 0; font-size: 0.75rem; white-space: normal; }
   .paints { margin-left: 0; }
   .tools { gap: 28px; }
   .tabs { gap: 20px; }

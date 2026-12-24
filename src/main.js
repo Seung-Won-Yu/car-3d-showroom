@@ -117,16 +117,10 @@ function pickPaint(id) {
 
 function describe() {
   nameEl.textContent = spec.name;
-  // 직접 만든 차는 출처 링크가 없고, 참고한 차가 있으면 비공식임을 밝힌다.
-  if (spec.credit) {
-    creditEl.href = spec.credit.url;
-    creditEl.title = `${spec.credit.title}. 색, 유리, 크기를 고쳐서 써요.`;
-    creditEl.textContent = `모델 ${spec.credit.author}, CC BY 4.0`;
-  } else {
-    creditEl.removeAttribute("href");
-    creditEl.removeAttribute("title");
-    creditEl.textContent = spec.basis ? `${spec.basis} 참고, 제조사와 관련 없는 모델` : "직접 만든 모델";
-  }
+  const { title, author, url, more = "" } = spec.credit;
+  creditEl.href = url;
+  creditEl.title = `${title}. 로고를 지우고 문, 재질, 크기를 고쳐서 써요. ${more}`.trim();
+  creditEl.textContent = `모델 ${author}, CC BY 4.0. 제조사와 관련 없어요`;
 }
 
 function measure() {
@@ -302,7 +296,7 @@ function start() {
   const wanted = readAddress();
   view = wanted.view;
   cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat });
-  buildChoices($("#cars"), "car", cars.map(({ id, name }) => ({ id, label: name, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
+  buildChoices($("#cars"), "car", cars.map(({ id, short }) => ({ id, label: short, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
   buildChoices($("#views"), "view", VIEWS, "tab", pickView);
   check("view", view);
   bindPointer(canvas, stage, { active: () => !cockpit.on, onTap: tap, onHover: hover });

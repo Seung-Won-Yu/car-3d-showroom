@@ -68,14 +68,12 @@ export class Stage {
 
   async build(spec, onProgress) {
     const base = `${import.meta.env.BASE_URL}cars/${spec.id}/`;
-    const [gltf, ao, floor] = await Promise.all([
+    const [gltf, floor] = await Promise.all([
       this.gltf.loadAsync(`${base}car.glb`, (event) => onProgress?.(Math.min(1, event.loaded / spec.bytes))),
-      this.image(`${base}ao.webp`),
       this.image(`${base}floor.webp`),
     ]);
-    ao.channel = 1;
     await nextFrame();
-    const car = new Car(spec, gltf.scene, ao, floor, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+    const car = new Car(spec, gltf.scene, floor, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
 
     // 화면에 나오기 전에 셰이더와 텍스처를 올려 두면 차가 나타나는 순간 끊기지 않는다.
     const textures = new Set([floor]);
