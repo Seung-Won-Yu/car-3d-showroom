@@ -26,6 +26,7 @@ for side, left in (("l", 1), ("r", -1)):
     car.pivots[f"door_{side}_rear"] = (left * 0.82, 0.6, -0.28)
 car.move("steer", node=r"^(?!BaseTraseraVolante_)(?!.*Intermitentes).*Volante", frm="body")
 car.spin("steer", node="^BaseCueroVolante")
+car.recast("mirror", node=r"^CristalRetrovisorCentral_")
 car.recast("driver", node=r"^Plane\.040_")  # 핸들 뒤 화면. 쇼룸이 속도를 그린다
 print("  경계", *(v.round(3) for v in car.bounds()))
 
@@ -42,6 +43,7 @@ car.look("LedFrontLight", "light_head", color=[0.8, 0.82, 0.84], glow=[0.35, 0.3
 car.look("LedRearLight", "light_tail", color=[0.4, 0.02, 0.01], glow=[0.3, 0.02, 0.005], rough=0.3, metal=0)
 car.look("BackRedReflectors", "reflector", color=[0.35, 0.005, 0.005], rough=0.1, metal=0, maps={"normal": 256})
 car.look("ChromedReflectors|RetroGlass|Chrome15", "chrome", color=[0.6, 0.6, 0.6], rough=0.12, metal=1)
+car.look("mirror", "mirror", color=[0.7, 0.7, 0.72], rough=0.03, metal=1)
 car.look("WhiteMetalShiny", "metal", color=[0.75, 0.75, 0.75], rough=0.2, metal=0)
 car.look("Pneumatic", "tyre", color=[0.02, 0.02, 0.021], rough=0.86, metal=0, maps={"normal": 1024})
 car.look("Rubber|BlackNoSplecular|CarUnderBlack|Matricula", "rubber", color=[0.01, 0.01, 0.01], rough=0.75, metal=0)

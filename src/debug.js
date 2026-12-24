@@ -74,7 +74,7 @@ async function poster({ stage }, { save = true, stand = STAND, eye = [0, 1.9, 20
   const context = canvas.getContext("2d");
   const style = getComputedStyle(document.querySelector("#app"));
   const back = context.createLinearGradient(0, 0, 0, height);
-  for (const [at, name] of [[0, "top"], [0.34, "top"], [0.74, "floor"], [1, "floor"]]) back.addColorStop(at, style.getPropertyValue(`--back-${name}`).trim());
+  for (const [at, name] of [[0, "top"], [0.46, "haze"], [0.74, "floor"], [1, "floor"]]) back.addColorStop(at, style.getPropertyValue(`--back-${name}`).trim());
   context.fillStyle = back;
   context.fillRect(0, 0, width, height);
   context.imageSmoothingQuality = "high";

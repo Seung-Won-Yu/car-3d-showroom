@@ -1,6 +1,6 @@
 // 유령차: 내 최고 기록이 지나간 길을 반투명한 차가 다시 달린다.
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, ShaderMaterial, Vector3 } from "three";
-import { mix, smooth, wrap } from "./motion.js";
+import { mix, paced, smooth, wrap } from "./motion.js";
 
 const EVERY = 0.1; // 자리를 적는 간격(초)
 const GRID = 0.045; // 차체를 이만큼 크기의 칸으로 뭉쳐 가볍게 만든다(m)
@@ -54,40 +54,39 @@ function iron(place, index) {
   return place;
 }
 
-const breath = () => new Promise((resolve) => setTimeout(resolve));
-
 // 겉면을 칸마다 점 하나로 뭉친다. 수십만 면이 몇천 면으로 줄어 휴대폰에서도 부담이 없다.
 // 한 번에 다 하면 화면이 잠깐 멈추므로 몇 밀리초씩 끊어서 한다.
 async function melt({ shell }) {
   const spots = new Map();
-  const place = [];
+  const place = []; // 칸마다 들어온 점의 자리를 모두 더한 값
+  const count = []; // 칸마다 들어온 점의 수
   const index = [];
   const at = new Vector3();
-  let since = performance.now();
-  const rest = async (i) => {
-    if (i % 900 || performance.now() - since < 4) return;
-    await breath();
-    since = performance.now();
-  };
+  const rest = paced();
   for (const { geometry, matrix } of shell) {
     const { position } = geometry.attributes;
     const ids = new Int32Array(position.count);
     for (let i = 0; i < position.count; i += 1) {
-      if (i % 900 === 0) await rest(i);
-      at.fromBufferAttribute(position, i).applyMatrix4(matrix).divideScalar(GRID).round();
-      const key = ((at.x + 512) * 1024 + at.y + 512) * 1024 + at.z + 512;
+      if (i % 900 === 0) await rest();
+      at.fromBufferAttribute(position, i).applyMatrix4(matrix);
+      const key = ((Math.round(at.x / GRID) + 512) * 1024 + Math.round(at.y / GRID) + 512) * 1024 + Math.round(at.z / GRID) + 512;
       let id = spots.get(key);
       if (id === undefined) {
-        id = place.length / 3;
+        id = count.length;
         spots.set(key, id);
-        place.push(at.x * GRID, at.y * GRID, at.z * GRID);
+        place.push(0, 0, 0);
+        count.push(0);
       }
+      place[id * 3] += at.x;
+      place[id * 3 + 1] += at.y;
+      place[id * 3 + 2] += at.z;
+      count[id] += 1;
       ids[i] = id;
     }
     const seen = new Set();
     const list = geometry.index;
     for (let i = 0; i < list.count; i += 3) {
-      if (i % 900 === 0) await rest(i);
+      if (i % 900 === 0) await rest();
       const [a, b, c] = [ids[list.getX(i)], ids[list.getX(i + 1)], ids[list.getX(i + 2)]];
       if (a === b || b === c || c === a) continue;
       const key = [a, b, c].sort((x, y) => x - y).join();
@@ -97,7 +96,7 @@ async function melt({ shell }) {
     }
   }
   const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(iron(new Float32Array(place), index), 3));
+  geometry.setAttribute("position", new BufferAttribute(iron(Float32Array.from(place, (sum, i) => sum / count[Math.floor(i / 3)]), index), 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
@@ -157,7 +156,8 @@ export class Ghost {
   }
 
   // 앞서 달릴 때만 보인다. 겹치거나 뒤에 있으면 내 차를 가려서 지도에만 남긴다.
-  follow(path, time, { x, z, heading }, dark) {
+  // lit: 어두운 배경에서는 밝게 그린다(0~1)
+  follow(path, time, { x, z, heading }, lit) {
     const at = path && along(path, time);
     this.at = at;
     if (!at) return this.hide();
@@ -167,6 +167,6 @@ export class Ghost {
     this.root.rotation.y = at.heading;
     const { uniforms } = this.layers[1].material;
     uniforms.level.value = level;
-    uniforms.color.value.copy(DIM).lerp(LIT, dark);
+    uniforms.color.value.copy(DIM).lerp(LIT, lit);
   }
 }

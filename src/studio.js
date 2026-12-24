@@ -16,8 +16,10 @@ import {
   ZeroFactor,
 } from "three";
 
-// [밝기, 크기, 자리]. 첫 줄은 방 전체라서 안쪽 면을 그린다.
-const DAY = [
+// [밝기, 크기, 자리, 색]. 첫 줄은 방 전체라서 안쪽 면을 그린다. 차의 왼쪽이 +x, 앞이 +z다.
+const DAY = {};
+// 흰 스튜디오: 천장의 큰 등이 지붕 선을 따라 흐른다.
+DAY.studio = [
   [0.4, [26, 12, 26], [0, 5, 0]],
   [0.2, [26, 0.1, 26], [0, -0.9, 0]],
   [7.4, [4.4, 0.1, 15], [0, 9.6, 0]],
@@ -26,6 +28,40 @@ const DAY = [
   [1.5, [15, 3.4, 0.1], [0, 5.6, 12]],
   [0.9, [15, 3.4, 0.1], [0, 5.6, -12]],
   ...[-11.6, 11.6].flatMap((at) => [[0.07, [0.2, 1.7, 23], [at, 1, 0]], [0.07, [23, 1.7, 0.2], [0, 1, at]]]),
+];
+// 늦은 오후의 들판: 낮은 해가 왼쪽 앞에서 비추고, 붉은 흙이 차 아래를 물들인다.
+DAY.dusk = [
+  [0.46, [26, 12, 26], [0, 5, 0], 0xc9d6dc],
+  [0.34, [26, 0.1, 26], [0, -0.9, 0], 0xb6b1aa],
+  [5.2, [5, 0.1, 16], [-1, 9.6, 0], 0xeef4f6],
+  [6.4, [0.1, 2.5, 8], [12, 3.7, 5], 0xffb878],
+  [2.2, [8, 1.7, 0.1], [6, 3.2, 12], 0xffc48c],
+  [0.8, [0.1, 3.4, 17], [-12, 5.2, 0], 0xb9cbd6],
+  [0.8, [15, 2.8, 0.1], [0, 5, -12], 0xc4d0d6],
+  ...[-11.6, 11.6].flatMap((at) => [[0.42, [0.2, 1.7, 23], [at, 0.6, 0], 0xb4b1ab], [0.42, [23, 1.7, 0.2], [0, 0.6, at], 0xb4b1ab]]),
+];
+// 해가 진 뒤의 콘크리트: 가는 등 두 줄과, 앞쪽 지평선에 남은 노을 한 줄
+DAY.concrete = [
+  [0.36, [26, 12, 26], [0, 5, 0], 0xb9c4cc],
+  [0.12, [26, 0.1, 26], [0, -0.9, 0]],
+  ...[-2.3, 2.3].map((at) => [9.5, [0.9, 0.1, 17], [at, 9.4, 0], 0xeaf3ff]),
+  [1.5, [0.1, 2.6, 17], [-12, 5.2, 0], 0xcfdde8],
+  [1.5, [0.1, 2.6, 17], [12, 5.2, 0], 0xcfdde8],
+  [2.6, [0.1, 0.42, 20], [11.9, 2.1, 0], 0xff9a5c],
+  [2.6, [20, 0.42, 0.1], [0, 2.1, 11.9], 0xff9a5c],
+  [0.8, [15, 2.4, 0.1], [0, 5, -12], 0xcfdde8],
+  ...[-11.6, 11.6].flatMap((at) => [[0.05, [0.2, 1.7, 23], [at, 0.6, 0]], [0.05, [23, 1.7, 0.2], [0, 0.6, at]]]),
+];
+// 맑은 아침: 하늘 전체가 넓고 고르게 비춘다.
+DAY.morning = [
+  [0.5, [26, 12, 26], [0, 5, 0], 0xd6e6ee],
+  [0.26, [26, 0.1, 26], [0, -0.9, 0], 0xd8dcdc],
+  [4.6, [11, 0.1, 17], [0, 9.6, 0], 0xf4fbff],
+  [1.7, [0.1, 3.6, 17], [12, 5.6, 0], 0xfff3df],
+  [1, [0.1, 3.6, 17], [-12, 5.6, 0], 0xcfe8f6],
+  [1.3, [15, 3, 0.1], [0, 5.6, 12], 0xfff6e8],
+  [0.9, [15, 3, 0.1], [0, 5.6, -12], 0xcfe8f6],
+  ...[-11.6, 11.6].flatMap((at) => [[0.12, [0.2, 1.7, 23], [at, 0.8, 0], 0xa3acac], [0.12, [23, 1.7, 0.2], [0, 0.8, at], 0xa3acac]]),
 ];
 // 밤에는 가는 등만 남겨 차의 선을 따라 빛이 흐르게 한다.
 const NIGHT = [
@@ -40,29 +76,38 @@ const NIGHT = [
 function bake(renderer, lamps) {
   const room = new Scene();
   const box = new BoxGeometry(1, 1, 1);
-  lamps.forEach(([level, size, at], i) => {
-    const lamp = new Mesh(box, new MeshBasicMaterial({ color: new Color(level, level, level), ...(i === 0 && { side: BackSide }) }));
+  lamps.forEach(([level, size, at, color = 0xffffff], i) => {
+    const lamp = new Mesh(box, new MeshBasicMaterial({ color: new Color(color).multiplyScalar(level), ...(i === 0 && { side: BackSide }) }));
     lamp.scale.set(...size);
     lamp.position.set(...at);
     room.add(lamp);
   });
   const pmrem = new PMREMGenerator(renderer);
-  const { texture } = pmrem.fromScene(room, 0.014, 0.1, 60, { size: 512 });
+  const target = pmrem.fromScene(room, 0.014, 0.1, 60, { size: 512 });
   pmrem.dispose();
   box.dispose();
   room.traverse((node) => node.material?.dispose());
-  return texture;
+  return target;
 }
 
 export class Studio {
   constructor(renderer) {
     this.renderer = renderer;
+    this.kind = "studio";
     this.renew();
+  }
+
+  // 차에 맞는 낮 조명을 굽는다. 한 장이 커서(약 25MB) 쓰던 것은 버린다.
+  use(kind) {
+    if (kind === this.kind) return;
+    this.kind = kind;
+    this.day.dispose();
+    this.day = bake(this.renderer, DAY[kind]);
   }
 
   // GPU에 올려 둔 것이 사라졌을 때도 다시 부른다.
   renew() {
-    this.day = bake(this.renderer, DAY);
+    this.day = bake(this.renderer, DAY[this.kind]);
     this.night = bake(this.renderer, NIGHT);
   }
 }

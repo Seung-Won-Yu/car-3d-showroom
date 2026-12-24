@@ -6,6 +6,7 @@
 // drive: 시승에서 느껴지는 차이. 실제 제원이 아니라 몰아 보는 맛을 정한 값이다.
 //        pull 가속, stop 감속, top 가장 빠른 속도(m/s), grip 옆으로 버티는 힘, loose 가속하며 돌 때 뒤가 흐르는 정도,
 //        quick 핸들이 꺾이는 빠르기, soft 차체가 기우는 정도
+// place: 차가 서 있는 곳의 빛. light는 studio.js의 조명, top과 haze와 floor는 하늘과 지평선과 바닥 색, deep은 배경이 어두워서 흰 글자를 쓴다는 뜻
 // engine: 기어마다 끝까지 찼을 때의 속도(m/s)와 회전수. 전기차는 기어가 하나다. voice는 소리 종류
 const deg = (value) => (value * Math.PI) / 180;
 
@@ -45,6 +46,7 @@ export const cars = [
     size: [2.03, 1.31, 4.53],
     doorAngle: deg(62),
     paints: [paints.silver, paints.red, paints.yellow, paints.blue, paints.black],
+    place: { light: "studio", top: "#e6e9ea", haze: "#f3f4f4", floor: "#c4c9cc" },
     drive: { feel: "세게 튀어 나가고 단단히 붙어요.", pull: 10.5, stop: 14, top: 36, grip: 12.6, loose: 0.05, quick: 3, soft: 0.8 },
     engine: { voice: "flat6", gears: [10, 16, 22.5, 30, 38], idle: 900, redline: 7200 },
     spots: [
@@ -61,10 +63,11 @@ export const cars = [
     short: "팰컨 GT",
     line: "1973년 호주에서 태어난 머슬카예요.",
     credit: { title: "Ford Falcon GT 1973", author: "Tom Zimmermann", url: "https://sketchfab.com/3d-models/ford-falcon-gt-1973-13d628c752db4ae0acb755e3ba927aa0" },
-    bytes: 4_119_000,
+    bytes: 4_122_000,
     size: [2.09, 1.37, 4.81],
     doorAngle: deg(62),
     paints: [paints.orange, paints.yellow, paints.red, paints.white, paints.black],
+    place: { light: "dusk", top: "#a9c0c9", haze: "#efe2cf", floor: "#b3a08d" },
     drive: { feel: "묵직하고 뒤가 잘 흘러요.", pull: 7, stop: 9, top: 32, grip: 9.6, loose: 0.34, quick: 2, soft: 1.9 },
     engine: { voice: "v8", gears: [11, 18, 26, 35], idle: 750, redline: 5600 },
     spots: [
@@ -84,6 +87,7 @@ export const cars = [
     size: [2.08, 1.29, 4.95],
     doorAngle: deg(60),
     paints: [paints.silver, paints.white, paints.blue, paints.red, paints.black],
+    place: { light: "concrete", top: "#414c55", haze: "#756d69", floor: "#393f45", deep: true },
     drive: { feel: "밟는 대로 바로 나가고 뒤가 살짝 흘러요.", pull: 9, stop: 12.5, top: 34, grip: 11.8, loose: 0.2, quick: 2.8, soft: 0.8 },
     engine: { voice: "sport", gears: [36], idle: 0, redline: 12000 },
     spots: [
@@ -100,10 +104,11 @@ export const cars = [
     short: "혼다 e",
     line: "동그란 전조등이 귀여운 전기차예요.",
     credit: { title: "FREE // Honda E (Detailed Interior) 2021", author: "Alex Murias", url: "https://sketchfab.com/3d-models/free-honda-e-detailed-interior-2021-814cf3f8cfd64594b1c4f96e873c3cef" },
-    bytes: 5_816_000,
+    bytes: 5_821_000,
     size: [1.73, 1.52, 3.89],
     doorAngle: deg(58),
     paints: [paints.white, paints.blue, paints.yellow, paints.red, paints.black],
+    place: { light: "morning", top: "#a4cadc", haze: "#eaf1f2", floor: "#b2c0c4" },
     drive: { feel: "가볍고 작게 돌아요.", pull: 6.4, stop: 11, top: 26, grip: 10.4, loose: 0, quick: 3.6, soft: 1.3 },
     engine: { voice: "city", gears: [28], idle: 0, redline: 12000 },
     spots: [

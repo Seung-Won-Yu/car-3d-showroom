@@ -1,6 +1,9 @@
-/* 배경색을 등록해 두면 낮과 밤이 이어서 바뀐다 */
-@property --back-top { syntax: "<color>"; inherits: true; initial-value: #eceded; }
-@property --back-floor { syntax: "<color>"; inherits: true; initial-value: #c6cacc; }
+/* 색을 등록해 두면 차와 낮밤이 바뀔 때 배경이 이어서 바뀐다. 물려주지 않아야 배경 한 겹만 다시 계산한다 */
+@property --sky-top { syntax: "<color>"; inherits: false; initial-value: #e6e9ea; }
+@property --sky-haze { syntax: "<color>"; inherits: false; initial-value: #f3f4f4; }
+@property --sky-floor { syntax: "<color>"; inherits: false; initial-value: #c4c9cc; }
+@property --sky-line { syntax: "<percentage>"; inherits: false; initial-value: 46%; }
+@property --tone { syntax: "<color>"; inherits: false; initial-value: #c4c9cc; }
 
 :root {
   --edge: 20px;
@@ -32,10 +35,12 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 
 /* ---- 무대: 배경은 CSS가 그리고 캔버스는 차만 그린다 */
 #app {
-  --back-top: #eceded;
-  --back-floor: #c6cacc;
+  --back-top: var(--day-top, #e6e9ea);
+  --back-haze: var(--day-haze, #f3f4f4);
+  --back-floor: var(--day-floor, #c4c9cc);
+  --horizon: 46%;
   --ink: #15181a;
-  --muted: #4c5255;
+  --muted: color-mix(in srgb, var(--ink) 80%, var(--back-floor));
   --paper: #f4f5f5;
   --scrim: var(--back-floor);
   --scrim-stop: 58%;
@@ -45,12 +50,25 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   flex-direction: column;
   justify-content: space-between;
   color: var(--ink);
-  background: linear-gradient(var(--back-top) 0%, var(--back-top) 34%, var(--back-floor) 74%, var(--back-floor) 100%);
-  transition: --back-top 520ms ease, --back-floor 520ms ease;
+  background: var(--back-floor);
 }
 
-#app[data-dark="true"] { --back-top: #08090a; --back-floor: #14171a; }
-#app[data-dark="true"], #app[data-view="interior"] { --ink: #f5f6f6; --muted: #b9bfc2; --paper: #111315; }
+/* 하늘, 지평선, 바닥 */
+.sky {
+  --sky-top: var(--back-top);
+  --sky-haze: var(--back-haze);
+  --sky-floor: var(--back-floor);
+  --sky-line: var(--horizon);
+  position: absolute;
+  inset: 0;
+  contain: strict;
+  background: linear-gradient(var(--sky-top), var(--sky-haze) var(--sky-line), var(--sky-floor) calc(var(--sky-line) + 28%));
+  transition: --sky-line 900ms var(--out), --sky-top 520ms ease, --sky-haze 520ms ease, --sky-floor 520ms ease;
+}
+
+#app[data-dark="true"] { --back-top: #08090a; --back-haze: #0b0d0f; --back-floor: #14171a; }
+#app:is([data-dark="true"], [data-deep="true"], [data-view="interior"]) { --ink: #f5f6f6; --paper: #111315; }
+#app[data-view="interior"] { --muted: #b9bfc2; }
 #app[data-view="interior"] { --scrim: #0b0d0e; --scrim-stop: 32%; }
 
 #stage {
@@ -90,30 +108,25 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 }
 :is(.top, .panel) :is(a, button, label) { pointer-events: auto; }
 
-/* 뒤에 무엇이 오든 읽히도록 배경과 반대 밝기로 그린다 */
+/* 뒤에 차가 올 때는 하늘색을 깔아 읽히게 한다. 실내는 밝고 어두운 곳이 섞여 있어서 어두운 색을 깐다 */
 .top {
-  --ink: #fff;
-  --muted: #fff;
+  --cloud: var(--back-top);
   display: grid;
   grid-template: "title tools tools" var(--hit) "clock clock speed" auto "note note note" auto "gate gate map" auto ". . map" 1fr / auto minmax(0, 1fr) auto;
   align-items: center;
   padding-top: max(6px, env(safe-area-inset-top));
-  color: #fff;
-  mix-blend-mode: difference;
 }
-
-/* 실내는 밝고 어두운 곳이 섞여 있어서 어두운 색을 깔고 흰 글자로 쓴다 */
-#app[data-view="interior"] .top { mix-blend-mode: normal; }
-#app[data-view="interior"] .top::before {
+#app[data-view="interior"] .top { --cloud: #0b0d0e; }
+#app:is([data-view="wheel"], [data-near="true"], [data-view="interior"]) .top::before {
   content: "";
   position: absolute;
-  inset: 0 0 -40px;
+  inset: 0 0 -24px;
   z-index: -1;
-  background: radial-gradient(420px 100% at 0 0, #0b0d0e 30%, transparent), radial-gradient(420px 100% at 100% 0, #0b0d0e 30%, transparent);
+  background: radial-gradient(220px 100% at 0 0, var(--cloud) 24%, transparent);
   opacity: 0.74;
 }
 /* 달릴 때는 알림이 길어져서 더 넓게 깐다 */
-#app[data-mode="drive"][data-view="interior"] .top::before { background: radial-gradient(560px 100% at 0 0, #0b0d0e 58%, transparent), radial-gradient(420px 100% at 100% 0, #0b0d0e 30%, transparent); }
+#app[data-mode="drive"][data-view="interior"] .top::before { inset-block-end: -40px; background: radial-gradient(560px 100% at 0 0, #0b0d0e 58%, transparent), radial-gradient(420px 100% at 100% 0, #0b0d0e 30%, transparent); }
 
 h1 { grid-area: title; font-size: 1rem; font-weight: 600; }
 h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
@@ -131,12 +144,14 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
   position: absolute;
   inset: -72px 0 0;
   z-index: -1;
-  background: linear-gradient(transparent, var(--scrim) var(--scrim-stop));
+  --tone: var(--scrim);
+  background: linear-gradient(transparent, var(--tone) var(--scrim-stop));
   opacity: 0.86;
+  transition: --tone 520ms ease;
 }
 
 /* 특징을 가까이 볼 때는 차가 글자 바로 뒤까지 온다 */
-#app[data-near="true"] .panel::before { inset-block-start: -132px; background: linear-gradient(transparent, color-mix(in srgb, var(--scrim) 88%, transparent) 104px, var(--scrim) 150px); opacity: 0.94; }
+#app[data-near="true"] .panel::before { inset-block-start: -132px; background: linear-gradient(transparent, color-mix(in srgb, var(--tone) 88%, transparent) 104px, var(--tone) 150px); opacity: 0.94; }
 
 .about { grid-area: about; }
 #car-line { min-height: 1.5em; margin-top: 2px; font-size: 0.9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -263,6 +278,8 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 #app:not([data-mode="drive"]) .hud { display: none; }
 #app[data-mode="drive"] .panel { opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s 160ms; }
 #app[data-mode="drive"] #stage { cursor: default; }
+/* 지평선을 길이 사라지는 높이로 올린다 */
+#app[data-mode="drive"][data-view="exterior"] { --horizon: 27%; }
 
 .hud-tools { grid-area: tools; justify-self: end; }
 .clock, .speed { font-size: 2.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -273,12 +290,12 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .note { grid-area: note; max-width: 24em; min-height: 1.5em; text-wrap: pretty; }
 .gate { grid-area: gate; align-self: start; font-variant-numeric: tabular-nums; }
 
-.map { grid-area: map; justify-self: end; width: auto; height: 104px; margin-top: 6px; overflow: visible; fill: none; stroke: #fff; }
+.map { grid-area: map; justify-self: end; width: auto; height: 104px; margin-top: 6px; overflow: visible; fill: none; stroke: currentColor; }
 .map path { stroke-width: 1.5px; opacity: 0.55; }
 .map line { stroke-width: 2.5px; }
 .map :is(path, line) { vector-effect: non-scaling-stroke; }
-.map circle { fill: #fff; stroke: none; }
-.map .ghost { fill: none; stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.map circle { fill: currentColor; stroke: none; }
+.map .ghost { fill: none; stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .map[data-side="left"] { grid-area: 5 / 1 / auto / span 2; justify-self: start; }
 
 /* 길 밖에 있을 때 길 쪽을 가리키는 화살표 */
@@ -354,7 +371,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
   .map { height: 76px; margin-top: 0; }
   .pedals { grid-template-columns: repeat(3, var(--pedal)); }
   .hand { grid-column: auto; }
-  #app[data-near="true"] .panel::before { inset-block-start: -64px; background: linear-gradient(transparent, var(--scrim) 64px); }
+  #app[data-near="true"] .panel::before { inset-block-start: -64px; background: linear-gradient(transparent, var(--tone) 64px); }
   #app[data-near="true"] #car-line { white-space: normal; text-wrap: pretty; }
 }
 

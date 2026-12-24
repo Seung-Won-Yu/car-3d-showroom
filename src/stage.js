@@ -4,24 +4,19 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { Car } from "./car.js";
 import { parked } from "./gauges.js";
-import { moving, smooth, spring } from "./motion.js";
+import { moving, nextFrame, paced, smooth, spring } from "./motion.js";
 import { Rig } from "./rig.js";
 import { Studio } from "./studio.js";
 
 const MIN_RATIO = 1.5;
 const MAX_RATIO = 3;
 
-// 다음 장면을 그린 뒤에 이어서 한다. 차를 조립하는 동안에도 보고 있는 화면이 끊기지 않는다.
-const nextFrame = () => new Promise((resolve) => {
-  const timer = setTimeout(resolve, 100); // 숨은 탭에서는 그리기 신호가 오지 않는다
-  requestAnimationFrame(() => setTimeout(() => (clearTimeout(timer), resolve())));
-});
-
 export class Stage {
   constructor(canvas, calm) {
     this.calm = calm;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV; // 셰이더마다 결과를 기다리느라 멈추지 않게 한다
     this.renderer.toneMappingExposure = 1.02;
     this.studio = new Studio(this.renderer);
     this.scene = new Scene();
@@ -98,6 +93,12 @@ export class Stage {
     const ready = this.renderer.compileAsync(root, this.camera, this.scene);
     for (const node of hidden) node.visible = false;
     await ready;
+    // 셰이더를 처음 쓸 때 하는 확인도 미리 나눠서 해 둔다.
+    const rest = paced();
+    for (const program of [...this.renderer.info.programs]) {
+      await rest();
+      if (program.program) program.getUniforms();
+    }
   }
 
   // 그늘 이미지는 다른 스레드에서 풀어 온다.
@@ -117,6 +118,7 @@ export class Stage {
     car.arrive(roll ? 2.6 : 0);
     this.scene.add(car.root);
     this.rig.size = car.spec.size;
+    this.studio.use(car.spec.place.light);
     this.light();
     this.wake();
   }
@@ -137,7 +139,7 @@ export class Stage {
     const { dark } = this.now;
     const { studio, inside } = this;
     const night = dark > 0.5;
-    this.scene.environment = night ? studio.night : studio.day;
+    this.scene.environment = (night ? studio.night : studio.day).texture;
     const full = night ? (inside ? 3 : 1.4) : inside ? 1.9 : 1;
     this.scene.environmentIntensity = full * Math.max(0.03, night ? smooth(dark, 0.55, 1) : 1 - smooth(dark, 0, 0.45));
     this.car?.setLights(smooth(dark, 0.4, 0.62), this.pilot.lamps);

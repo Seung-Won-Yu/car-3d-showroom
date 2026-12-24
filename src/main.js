@@ -106,7 +106,15 @@ function setDark(on) {
   stage.setDark(on);
   app.dataset.dark = String(on);
   press($("#dark"), on);
-  $('meta[name="theme-color"]').content = on ? "#08090a" : "#eceded";
+  tint();
+}
+
+// 배경은 차가 서 있는 곳을 따라간다. 차가 사라졌다 나타나는 동안 색이 이어서 바뀐다.
+function tint() {
+  const { place } = spec;
+  for (const part of ["top", "haze", "floor"]) app.style.setProperty(`--day-${part}`, place[part]);
+  app.dataset.deep = String(Boolean(place.deep));
+  $('meta[name="theme-color"]').content = stage.dark ? "#08090a" : place.top;
 }
 
 function pickPaint(id) {
@@ -119,6 +127,7 @@ function pickPaint(id) {
 // ---- 화면 상태
 
 function describe() {
+  tint();
   nameEl.textContent = spec.name;
   const { title, author, url, more = "" } = spec.credit;
   creditEl.href = url;

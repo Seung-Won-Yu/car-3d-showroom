@@ -293,7 +293,7 @@ export class Drive {
     this.brake += ((body.ahead > 0.2 && (input.brake || input.hand) ? 1 : 0) - this.brake) * ease(24, dt);
     const dark = smooth(stage.now.dark, 0.3, 1);
     const floor = course.step(dt, { ...body, dark });
-    this.ghost.follow(this.best?.path, this.running ? this.time : 0, body, dark);
+    this.ghost.follow(this.best?.path, this.running ? this.time : 0, body, this.car.spec.place.deep ? 1 : dark);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     const looking = this.cockpit ? this.sit(dt) : this.follow(dt);
     this.onEvent("frame");
