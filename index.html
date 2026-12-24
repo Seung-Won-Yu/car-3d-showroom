@@ -4,30 +4,49 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#eceded" />
-    <meta name="description" content="차를 돌려 보고, 색을 바꾸고, 운전석에 앉아 보는 브라우저 3D 쇼룸이에요." />
+    <meta name="description" content="차를 돌려 보고, 운전석에 앉아 보고, 직접 몰아 보는 브라우저 3D 쇼룸이에요." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e4e6e6'/%3E%3Cpath d='M8 40c0-6 5-8 12-9l7-7c2-2 4-3 7-3h8c4 0 6 1 9 4l5 6c3 1 4 3 4 6v3h-5a6 6 0 0 0-12 0H25a6 6 0 0 0-12 0z' fill='%238e0a10'/%3E%3C/svg%3E" />
     <title>3D 자동차 쇼룸</title>
   </head>
   <body>
-    <main id="app" data-view="exterior" data-ready="false">
-      <canvas id="stage" tabindex="0" aria-label="3D 자동차. 끌거나 방향키로 돌리고, 더하기와 빼기로 확대해요."></canvas>
+    <main id="app" data-mode="show" data-view="exterior" data-ready="false">
+      <canvas id="stage" role="application" tabindex="0" aria-label="3D 자동차. 끌거나 방향키로 돌리고, 더하기와 빼기로 확대해요. 문, 바퀴, 전조등은 누를 수 있어요."></canvas>
 
       <header class="top">
         <h1>쇼룸</h1>
+        <div class="hud-tools hud">
+          <button id="cockpit" class="tab" type="button" aria-pressed="false">운전석</button>
+          <button id="again" class="tab" type="button">처음부터</button>
+          <button id="leave" class="tab" type="button">나가기</button>
+        </div>
+        <p class="clock hud"><span id="lap">0.0</span><span class="unit">초</span></p>
+        <p class="speed hud"><span id="speed">0</span><span class="unit">km/h</span></p>
+        <p id="lap-gate" class="gate hud"></p>
+        <p id="lap-note" class="note hud" role="status"></p>
+        <svg id="map" class="map hud" aria-hidden="true"><path /><line /><circle r="3.4" /></svg>
       </header>
 
+      <div class="pad hud" aria-hidden="true">
+        <div id="wheel-pad" class="steer"><i></i></div>
+        <div class="pedals"><span id="pedal-brake" class="pedal">멈춤</span><span id="pedal-gas" class="pedal">가속</span></div>
+      </div>
+
       <div class="panel">
-        <div class="info">
-          <h2 id="car-name"></h2>
+        <h2 id="car-name"></h2>
+        <div class="about">
           <p id="car-line" role="status"></p>
           <a id="credit" class="quiet" target="_blank" rel="noreferrer"></a>
         </div>
+        <button id="drive" class="go" type="button">달려 보기</button>
         <fieldset id="paints" class="paints"><legend>차 색</legend></fieldset>
-        <fieldset id="cars" class="tabs"><legend>차 고르기</legend></fieldset>
+        <fieldset id="cars" class="garage"><legend>차 고르기</legend></fieldset>
         <div class="tools">
           <fieldset id="views" class="tabs"><legend>시점</legend></fieldset>
-          <button id="door" class="tab" type="button" aria-pressed="false" hidden>문 열기</button>
-          <button id="spin" class="tab" type="button" aria-pressed="false">자동 회전</button>
+          <div class="tabs">
+            <button id="door" class="tab" type="button" aria-pressed="false">문 열기</button>
+            <button id="dark" class="tab" type="button" aria-pressed="false" aria-label="밤 조명">밤</button>
+            <button id="spin" class="tab" type="button" aria-pressed="false" aria-label="자동 회전">회전</button>
+          </div>
         </div>
       </div>
     </main>

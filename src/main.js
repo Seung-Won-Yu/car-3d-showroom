@@ -1,5 +1,7 @@
 import "./styles.css";
 import { cars } from "./cars.js";
+import { Cockpit } from "./cockpit.js";
+import { bindPointer } from "./pointer.js";
 import { Stage } from "./stage.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -8,10 +10,10 @@ const canvas = $("#stage");
 const nameEl = $("#car-name");
 const lineEl = $("#car-line");
 const creditEl = $("#credit");
-const spinButton = $("#spin");
 const doorButton = $("#door");
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const press = (button, on) => button.setAttribute("aria-pressed", String(on));
 
 const VIEWS = [
   { id: "exterior", label: "외관" },
@@ -20,31 +22,47 @@ const VIEWS = [
 ];
 
 let stage;
+let cockpit;
 let spec = cars[0];
 let view = "exterior";
-let turn = 0;
+let turn = 0; // 화면을 바꿀 때마다 1씩 늘린다. 기다리는 사이 다른 것을 고르면 먼저 것은 그만둔다.
+
+const ready = () => stage.car?.spec === spec;
+
+// ---- 주소: #차/색/시점. 주소를 보내면 받은 사람도 같은 화면을 본다
+
+function readAddress() {
+  const [carId, paintId, viewId] = location.hash.slice(1).split("/");
+  const car = cars.find(({ id }) => id === carId) ?? cars[0];
+  return { car, paint: car.paints.find(({ id }) => id === paintId), view: VIEWS.some(({ id }) => id === viewId) ? viewId : "exterior" };
+}
+
+function writeAddress() {
+  if (!ready()) return;
+  const parts = [spec.id, stage.car.paintId, view];
+  history.replaceState(null, "", parts.join("/") === `${cars[0].id}/${cars[0].paints[0].id}/exterior` ? location.pathname : `#${parts.join("/")}`);
+}
 
 // ---- 고르는 버튼은 모두 라디오라서 키보드로도 같은 방식으로 움직인다
 
-function buildChoices(host, group, items, onPick) {
+function buildChoices(host, group, items, className, onPick) {
   host.querySelectorAll("label").forEach((label) => label.remove());
-  items.forEach((item) => {
-    const label = document.createElement("label");
-    label.className = item.color ? "swatch" : "tab";
+  for (const item of items) {
+    const label = Object.assign(document.createElement("label"), { className });
     const input = Object.assign(document.createElement("input"), { type: "radio", name: group, value: item.id });
     input.addEventListener("change", () => onPick(item.id));
-    label.append(input);
     if (item.color) {
       label.style.setProperty("--swatch", item.color);
       label.title = item.label;
       input.setAttribute("aria-label", item.label);
+      label.append(input);
     } else {
-      const text = document.createElement("span");
-      text.textContent = item.label;
-      label.append(text);
+      const text = Object.assign(document.createElement("span"), { textContent: item.label });
+      const picture = item.image ? [Object.assign(new Image(252, 90), { src: item.image, alt: "", draggable: false })] : [];
+      label.append(input, ...picture, text);
     }
     host.append(label);
-  });
+  }
 }
 
 function check(group, id) {
@@ -53,7 +71,7 @@ function check(group, id) {
   return input;
 }
 
-// 차 이름이 한 줄에 다 안 들어가면 옆으로 밀어서 본다. 고른 차의 앞 이름을 다른 글자와 같은 왼쪽 선에 맞춘다.
+// 고른 차의 앞 차를 다른 글자와 같은 왼쪽 선에 맞춰, 앞뒤에 무엇이 있는지 늘 보이게 한다.
 function alignCar(label, smooth) {
   const row = $("#cars");
   const lead = label.previousElementSibling?.matches("label") ? label.previousElementSibling : label;
@@ -65,20 +83,37 @@ function say(text) {
   if (lineEl.textContent !== text) lineEl.textContent = text;
 }
 
-// ---- 화면 상태
+// ---- 켜고 끄는 것
 
 function setSpin(on) {
   stage.rig.spinOn = on;
   stage.rig.quietUntil = 0;
-  spinButton.setAttribute("aria-pressed", String(on));
+  press($("#spin"), on);
   stage.wake();
 }
 
 function setDoors(open) {
-  stage.setDoors(open);
-  doorButton.setAttribute("aria-pressed", String(open));
+  stage.car.open = open;
+  press(doorButton, open);
   doorButton.textContent = open ? "문 닫기" : "문 열기";
+  stage.wake();
 }
+
+function setDark(on) {
+  stage.setDark(on);
+  app.dataset.dark = String(on);
+  press($("#dark"), on);
+  $('meta[name="theme-color"]').content = on ? "#08090a" : "#eceded";
+}
+
+function pickPaint(id) {
+  if (!ready()) return;
+  stage.car.paint(spec.paints.find((paint) => paint.id === id));
+  stage.wake();
+  writeAddress();
+}
+
+// ---- 화면 상태
 
 function describe() {
   nameEl.textContent = spec.name;
@@ -92,7 +127,6 @@ function describe() {
     creditEl.removeAttribute("title");
     creditEl.textContent = spec.basis ? `${spec.basis} 참고, 제조사와 관련 없는 모델` : "직접 만든 모델";
   }
-  doorButton.hidden = !spec.doorAngle;
 }
 
 function measure() {
@@ -106,55 +140,56 @@ function applyView(options) {
   stage.setCabin(view === "interior");
   stage.rig.setView(spec.views[view], options);
   stage.wake();
+  writeAddress();
 }
 
-async function fade(out) {
-  app.dataset.ready = String(!out);
-  if (out) await wait(calm.matches ? 0 : 200);
+// 화면을 어둡게 넘기는 사이에 change를 한다. 그동안 다른 것을 고르면 하지 않는다.
+async function cut(change) {
+  const mine = ++turn;
+  app.dataset.ready = "false";
+  await wait(calm.matches ? 0 : 200);
+  if (mine !== turn) return;
+  change();
+  app.dataset.ready = "true";
 }
 
-// 실내로 드나들 때만 화면을 잠깐 어둡게 넘기고, 나머지 시점은 카메라가 그대로 이어서 움직인다.
-async function pickView(next) {
+// 실내로 드나들 때만 화면을 넘기고, 나머지 시점은 카메라가 그대로 이어서 움직인다.
+function pickView(next) {
   if (next === view) return;
-  const cut = next === "interior" || view === "interior";
+  const jump = next === "interior" || view === "interior";
   view = next;
   check("view", next);
-  if (!stage.car || stage.car.spec !== spec) return;
-  if (!cut) return applyView();
-  const mine = ++turn;
-  await fade(true);
-  if (mine !== turn) return;
-  applyView({ snap: true });
-  fade(false);
+  if (!ready()) return;
+  if (jump) cut(() => applyView({ snap: true }));
+  else applyView();
 }
 
-async function pickCar(id, { first = false } = {}) {
+async function pickCar(id, { first = false, paint } = {}) {
   const mine = ++turn;
   spec = cars.find((car) => car.id === id);
   alignCar(check("car", id).parentElement, !first);
   describe();
-  buildChoices($("#paints"), "paint", spec.paints, (paintId) => {
-    if (stage.car?.spec !== spec) return;
-    stage.paint(stage.car, spec.paints.find((paint) => paint.id === paintId));
-  });
-  check("paint", spec.paints[0].id);
+  buildChoices($("#paints"), "paint", spec.paints, "swatch", pickPaint);
+  check("paint", (paint ?? spec.paints[0]).id);
 
   const late = setTimeout(() => mine === turn && say("불러오는 중이에요"), first ? 0 : 260);
   const progress = (ratio) => {
-    if (mine === turn && stage.car?.spec !== spec) say(ratio < 1 ? `불러오는 중이에요 ${Math.round(ratio * 100)}%` : "거의 다 됐어요");
+    if (mine === turn && !ready()) say(ratio < 1 ? `불러오는 중이에요 ${Math.round(ratio * 100)}%` : "거의 다 됐어요");
   };
 
   try {
-    const [car] = await Promise.all([stage.load(spec, first ? progress : undefined), first ? null : fade(true)]);
+    app.dataset.ready = "false";
+    const [car] = await Promise.all([stage.load(spec, first ? progress : undefined), wait(first || calm.matches ? 0 : 200)]);
     if (mine !== turn) return;
     clearTimeout(late);
-    stage.show(car, { roll: view !== "interior" && !calm.matches });
+    if (paint) car.paint(paint, { instant: true });
+    stage.show(car, { roll: view === "exterior" && !calm.matches });
     check("paint", car.paintId);
     setDoors(car.open);
     say(spec.line);
     measure();
     applyView({ snap: true });
-    fade(false);
+    app.dataset.ready = "true";
     performance.mark(`car:${id}`);
     preload();
   } catch (error) {
@@ -163,29 +198,33 @@ async function pickCar(id, { first = false } = {}) {
     console.error(error);
     lineEl.textContent = "모델을 불러오지 못했어요. ";
     const retry = Object.assign(document.createElement("button"), { type: "button", className: "retry", textContent: "다시 불러오기" });
-    retry.addEventListener("click", () => pickCar(id, { first }));
+    retry.addEventListener("click", () => pickCar(id, { first, paint }));
     lineEl.append(retry);
   }
 }
 
+const idle = () => new Promise((resolve) => (window.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 2500 }) : setTimeout(resolve, 900)));
+
 // 데이터 절약 모드에서는 고른 차만 받는다.
 const saving = () => navigator.connection?.saveData;
 
-// 한가할 때 바로 옆 차 두 대만 미리 받아 둔다.
+// 한가할 때 시승 코스를 준비하고 바로 옆 차 두 대를 미리 받아 둔다. 달리는 동안에는 하지 않는다.
 async function preload() {
-  if (saving()) return;
   const mine = turn;
+  await idle();
+  await cockpit.drive.prepare();
+  if (saving()) return;
   const at = cars.indexOf(spec);
   for (const car of [cars[at + 1], cars[at - 1]].filter(Boolean)) {
-    await new Promise((resolve) => (window.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 2500 }) : setTimeout(resolve, 900)));
-    if (mine !== turn) return;
+    await idle();
+    if (mine !== turn || cockpit.on) return;
     await stage.load(car).catch(() => {});
   }
 }
 
 function bindCars() {
   const row = $("#cars");
-  // 이름에 마우스를 올리는 순간부터 받기 시작한다.
+  // 마우스를 올리는 순간부터 받기 시작한다.
   row.addEventListener("pointerover", (event) => {
     const car = cars.find(({ id }) => id === event.target.closest("label")?.firstElementChild.value);
     if (car && event.pointerType === "mouse" && !saving()) stage.load(car).catch(() => {});
@@ -198,121 +237,98 @@ function bindCars() {
   new ResizeObserver(edges).observe(row);
 }
 
-// ---- 손과 마우스, 키보드
+// ---- 차를 직접 누르기: 문은 열고, 바퀴는 다가가고, 전조등은 켠다
 
-function bindPointer() {
-  const points = new Map();
-  let speed = { x: 0, y: 0, at: 0 };
-  let travel = 0;
-  let spread = 0;
+function tap(x, y) {
+  const part = stage.pick(x, y);
+  if (part === "door") setDoors(!stage.car.open);
+  if (part === "lamp") setDark(!stage.dark);
+  if (part === "wheel") pickView(view === "wheel" ? "exterior" : "wheel");
+}
 
-  const center = () => {
-    const list = [...points.values()];
-    return { x: list.reduce((sum, p) => sum + p.x, 0) / list.length, y: list.reduce((sum, p) => sum + p.y, 0) / list.length };
-  };
-  const gap = () => {
-    const [a, b] = [...points.values()];
-    return Math.hypot(a.x - b.x, a.y - b.y);
-  };
+function hover(x, y) {
+  const part = stage.pick(x, y);
+  if (part) canvas.dataset.over = part;
+  else delete canvas.dataset.over;
+}
 
-  canvas.addEventListener("pointerdown", (event) => {
-    if (event.button) return;
-    canvas.setPointerCapture(event.pointerId);
-    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (points.size === 1) travel = 0;
-    if (points.size === 2) spread = gap();
-    speed = { x: 0, y: 0, at: event.timeStamp };
-    stage.rig.grab();
-    stage.wake();
+// ---- 시승
+
+function startDrive() {
+  if (!ready() || cockpit.on || app.dataset.ready !== "true") return;
+  turn += 1; // 옆 차를 미리 받던 일도 멈춘다
+  setDoors(false);
+  delete canvas.dataset.over;
+  app.dataset.mode = "drive";
+  cockpit.start(view === "interior");
+  canvas.focus({ preventScroll: true });
+}
+
+function leaveDrive() {
+  cut(() => {
+    view = cockpit.drive.cockpit ? "interior" : "exterior";
+    cockpit.stop();
+    app.dataset.mode = "show";
+    check("view", view);
+    measure();
+    applyView({ snap: true });
+    $("#drive").focus({ preventScroll: true });
+    preload();
   });
+}
 
-  canvas.addEventListener("pointermove", (event) => {
-    if (!points.has(event.pointerId) || !stage.rig.view) return;
-    const before = center();
-    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    const after = center();
-    const dx = after.x - before.x;
-    const dy = after.y - before.y;
-    travel += Math.hypot(dx, dy);
-    stage.rig.drag(dx, dy);
-    const span = Math.max(1, event.timeStamp - speed.at);
-    const blend = Math.min(1, span / 40);
-    speed.x += ((dx / span) * 1000 - speed.x) * blend;
-    speed.y += ((dy / span) * 1000 - speed.y) * blend;
-    speed.at = event.timeStamp;
-    if (points.size === 2) {
-      const next = gap();
-      if (spread) stage.rig.scale(spread / next);
-      spread = next;
-    }
-    stage.wake();
+function takeSeat(inside) {
+  cut(() => {
+    app.dataset.view = inside ? "interior" : "exterior";
+    stage.setCabin(inside);
+    cockpit.sit(inside);
   });
-
-  const end = (event) => {
-    if (!points.delete(event.pointerId)) return;
-    spread = 0;
-    if (points.size) return;
-    const still = event.timeStamp - speed.at > 70 || calm.matches;
-    stage.rig.release(still ? 0 : speed.x, still ? 0 : speed.y);
-    if (event.type === "pointerup" && travel < 6 && spec.doorAngle && stage.hitDoor(event.clientX, event.clientY)) {
-      setDoors(!stage.car.open);
-    }
-    stage.wake();
-  };
-  canvas.addEventListener("pointerup", end);
-  canvas.addEventListener("pointercancel", end);
-
-  canvas.addEventListener("wheel", (event) => {
-    event.preventDefault();
-    if (!stage.rig.view) return;
-    const step = event.deltaMode ? event.deltaY * 16 : event.deltaY;
-    stage.rig.scale(Math.exp(Math.max(-60, Math.min(60, step)) * (event.ctrlKey ? 0.01 : 0.0022)));
-    stage.wake();
-  }, { passive: false });
-
-  canvas.addEventListener("keydown", (event) => {
-    const move = { ArrowLeft: [-420, 0], ArrowRight: [420, 0], ArrowUp: [0, -260], ArrowDown: [0, 260] }[event.key];
-    if (!stage.rig.view) return;
-    if (move) stage.rig.release(...move);
-    else if (event.key === "+" || event.key === "=") stage.rig.scale(0.86);
-    else if (event.key === "-") stage.rig.scale(1.16);
-    else return;
-    event.preventDefault();
-    stage.wake();
-  });
+  canvas.focus({ preventScroll: true });
 }
 
 // ---- 시작
 
 function start() {
   try {
-    stage = new Stage(canvas);
+    stage = new Stage(canvas, calm);
   } catch (error) {
     console.error(error);
     nameEl.textContent = "3D를 켤 수 없어요";
     say("이 브라우저에서 WebGL을 쓸 수 없어요.");
-    $(".tools").hidden = true;
+    for (const part of [".tools", "#drive"]) $(part).hidden = true;
     return;
   }
 
-  buildChoices($("#cars"), "car", cars.map(({ id, name }) => ({ id, label: name })), (id) => pickCar(id));
-  buildChoices($("#views"), "view", VIEWS, pickView);
+  const wanted = readAddress();
+  view = wanted.view;
+  cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat });
+  buildChoices($("#cars"), "car", cars.map(({ id, name }) => ({ id, label: name, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
+  buildChoices($("#views"), "view", VIEWS, "tab", pickView);
   check("view", view);
-  bindPointer();
+  bindPointer(canvas, stage, { active: () => !cockpit.on, onTap: tap, onHover: hover });
   bindCars();
 
-  spinButton.addEventListener("click", () => {
+  $("#spin").addEventListener("click", () => {
     const on = !stage.rig.spinOn;
     setSpin(on);
     if (on) pickView("exterior");
   });
-  doorButton.addEventListener("click", () => stage.car && setDoors(!stage.car.open));
+  $("#dark").addEventListener("click", () => setDark(!stage.dark));
+  doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));
+  $("#drive").addEventListener("click", startDrive);
   new ResizeObserver(() => stage.car && measure()).observe(app);
+  window.addEventListener("hashchange", () => {
+    if (cockpit.on) return;
+    const next = readAddress();
+    view = next.view;
+    check("view", view);
+    pickCar(next.car.id, { paint: next.paint });
+  });
 
-  pickCar(spec.id, { first: true });
+  pickCar(wanted.car.id, { first: true, paint: wanted.paint });
   setSpin(!calm.matches);
 
-  if (import.meta.env.DEV) window.showroomDebug = { stage };
+  if (import.meta.env.DEV) import("./debug.js").then(({ expose }) => expose({ stage, cockpit }));
 }
 
 start();

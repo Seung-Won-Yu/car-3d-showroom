@@ -1,32 +1,42 @@
+/* 배경색을 등록해 두면 낮과 밤이 이어서 바뀐다 */
+@property --back-top { syntax: "<color>"; inherits: true; initial-value: #eceded; }
+@property --back-floor { syntax: "<color>"; inherits: true; initial-value: #c6cacc; }
+
 :root {
-  --back-top: #eceded;
-  --back-floor: #c6cacc;
-  --ink: #15181a;
-  --muted: #4c5255;
   --edge: 20px;
   --hit: 44px;
+  --out: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
   font-size: 16px;
   line-height: 1.5;
-  color: var(--ink);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 
+p { word-break: keep-all; text-wrap: balance; }
+
 h1, h2, p, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 
-button, a, label { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button, a, label { font: inherit; color: inherit; touch-action: manipulation; }
+
+button, label, .pad { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
 legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 [hidden] { display: none !important; }
 
-/* 무대: 배경은 CSS가 그리고 캔버스는 차만 그린다 */
+/* ---- 무대: 배경은 CSS가 그리고 캔버스는 차만 그린다 */
 #app {
+  --back-top: #eceded;
+  --back-floor: #c6cacc;
+  --ink: #15181a;
+  --muted: #4c5255;
+  --paper: #f4f5f5;
   --scrim: var(--back-floor);
   --scrim-stop: 58%;
   position: fixed;
@@ -34,10 +44,14 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  color: var(--ink);
   background: linear-gradient(var(--back-top) 0%, var(--back-top) 34%, var(--back-floor) 74%, var(--back-floor) 100%);
+  transition: --back-top 520ms ease, --back-floor 520ms ease;
 }
 
-#app[data-view="interior"] { --scrim: #0b0d0e; --scrim-stop: 32%; --ink: #f5f6f6; --muted: #c9ced0; }
+#app[data-dark="true"] { --back-top: #08090a; --back-floor: #14171a; }
+#app[data-dark="true"], #app[data-view="interior"] { --ink: #f5f6f6; --muted: #b9bfc2; --paper: #111315; }
+#app[data-view="interior"] { --scrim: #0b0d0e; --scrim-stop: 32%; }
 
 #stage {
   position: absolute;
@@ -47,37 +61,53 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   touch-action: none;
   cursor: grab;
   outline: none;
-  transition: opacity 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: opacity 420ms var(--out);
 }
-
 #stage:active { cursor: grabbing; }
-
+#stage[data-over]:not(:active) { cursor: pointer; }
 #app[data-ready="false"] #stage { opacity: 0; transition: opacity 180ms ease-in; }
 
-/* 글자와 버튼은 모두 같은 왼쪽·오른쪽 선에 선다 */
-.top, .panel {
+/* ---- 글자와 버튼은 모두 같은 왼쪽·오른쪽 선에 선다 */
+.top, .panel, .pad {
   position: relative;
   z-index: 1;
   padding-left: max(var(--edge), env(safe-area-inset-left));
   padding-right: max(var(--edge), env(safe-area-inset-right));
   pointer-events: none;
 }
-
-.panel :is(a, button, label) { pointer-events: auto; }
+:is(.top, .panel) :is(a, button, label) { pointer-events: auto; }
 
 /* 뒤에 무엇이 오든 읽히도록 배경과 반대 밝기로 그린다 */
-.top { padding-top: max(16px, env(safe-area-inset-top)); color: #fff; mix-blend-mode: difference; }
+.top {
+  --ink: #fff;
+  --muted: #fff;
+  display: grid;
+  grid-template: "title tools" var(--hit) "clock speed" auto "note note" auto "gate map" auto ". map" 1fr / minmax(0, 1fr) auto;
+  align-items: center;
+  padding-top: max(6px, env(safe-area-inset-top));
+  color: #fff;
+  mix-blend-mode: difference;
+}
 
-h1 { font-size: 1rem; font-weight: 600; }
+/* 실내는 밝고 어두운 곳이 섞여 있어서 어두운 색을 깔고 흰 글자로 쓴다 */
+#app[data-view="interior"] .top { mix-blend-mode: normal; }
+#app[data-view="interior"] .top::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -40px;
+  z-index: -1;
+  background: radial-gradient(420px 130% at 0 0, #0b0d0e 45%, transparent), radial-gradient(420px 130% at 100% 0, #0b0d0e 45%, transparent);
+  opacity: 0.74;
+}
 
-.quiet { display: inline-block; font-size: 0.8125rem; color: var(--muted); text-decoration: none; padding-block: 8px; margin-bottom: -4px; }
-.quiet[href]:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+h1 { grid-area: title; font-size: 1rem; font-weight: 600; }
+h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
 
 .panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  padding-bottom: max(12px, env(safe-area-inset-bottom));
-  color: var(--ink);
+  grid-template: "name go" auto "about about" auto "paints paints" auto "cars cars" auto "tools tools" auto / minmax(0, 1fr) auto;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  transition: opacity 240ms ease, visibility 0s;
 }
 
 /* 확대해서 차가 글자 뒤로 와도 읽히게 바닥색을 깔고, 실내에서는 어두운 색으로 바꾼다 */
@@ -90,14 +120,31 @@ h1 { font-size: 1rem; font-weight: 600; }
   opacity: 0.86;
 }
 
-h2 { font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
-
-#car-line { min-height: 1.5em; margin-top: 4px; font-size: 0.9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-
+.about { grid-area: about; }
+#car-line { min-height: 1.5em; margin-top: 2px; font-size: 0.9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.quiet { display: inline-block; font-size: 0.8125rem; color: var(--muted); text-decoration: none; padding-block: 4px; }
 .retry { padding: 0; border: 0; background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
-/* 고른 것은 진한 글자와 밑줄 하나로만 표시한다 */
-.tabs, .tools { display: flex; align-items: center; gap: 22px; }
+/* 화면에서 하나뿐인 채운 버튼 */
+.go {
+  grid-area: go;
+  min-height: var(--hit);
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 140ms var(--out), opacity 160ms ease;
+}
+.go:active { transform: scale(0.97); }
+
+/* 고른 것과 켜 둔 것은 진한 글자와 밑줄 하나로만 표시한다 */
+.tools { grid-area: tools; display: flex; justify-content: space-between; }
+.tabs, .hud-tools { display: flex; align-items: center; gap: 20px; }
 
 .tab {
   position: relative;
@@ -115,28 +162,9 @@ h2 { font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0
   cursor: pointer;
   transition: color 160ms ease;
 }
+.tab::before { content: ""; position: absolute; inset: 0 -10px; }
 
-.tab::before { content: ""; position: absolute; inset: 0 -11px; }
-
-/* 차 이름 줄은 화면 끝까지 밀리고, 더 있는 쪽 끝이 흐려진다 */
-#cars {
-  --fade: 36px;
-  --from: 0px;
-  --to: 0px;
-  margin-inline: calc(var(--edge) * -1);
-  padding-inline: var(--edge);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-  position: relative;
-  pointer-events: auto;
-  mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent);
-}
-#cars::-webkit-scrollbar { display: none; }
-#cars[data-before="true"] { --from: var(--edge); }
-#cars[data-after="true"] { --to: var(--fade); }
-
-.tab::after {
+:is(.tab, .slot)::after {
   content: "";
   position: absolute;
   left: 0;
@@ -146,18 +174,53 @@ h2 { font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0
   background: currentColor;
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: transform 260ms var(--out);
 }
+:is(.tab, .slot):has(input:checked), .tab[aria-pressed="true"], .tab:active { color: var(--ink); }
+:is(.tab, .slot):has(input:checked)::after, .tab[aria-pressed="true"]::after { transform: scaleX(1); }
 
-.tab:has(input:checked), .tab[aria-pressed="true"] { color: var(--ink); }
-.tab:has(input:checked)::after, .tab[aria-pressed="true"]::after { transform: scaleX(1); }
+:is(.tab, .slot, .swatch) input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 
-.tab input, .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+/* 차고: 같은 축척으로 그린 옆모습. 화면 끝까지 밀리고, 더 있는 쪽 끝이 흐려진다 */
+.garage {
+  --fade: 36px;
+  --from: 0px;
+  --to: 0px;
+  grid-area: cars;
+  position: relative;
+  display: flex;
+  gap: 18px;
+  margin-inline: calc(var(--edge) * -1);
+  padding-inline: var(--edge);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  pointer-events: auto;
+  mask-image: linear-gradient(90deg, transparent, #000 var(--from), #000 calc(100% - var(--to)), transparent);
+}
+.garage::-webkit-scrollbar { display: none; }
+.garage[data-before="true"] { --from: var(--edge); }
+.garage[data-after="true"] { --to: var(--fade); }
 
-.paints { display: flex; align-items: center; margin-left: -10px; }
+.slot {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 84px;
+  padding: 6px 0 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+.slot::after { bottom: 8px; }
+.slot img { display: block; width: 100%; height: auto; opacity: 0.62; transition: opacity 200ms ease, transform 260ms var(--out); }
+.slot:has(input:checked) img { opacity: 1; }
+.slot:active img { transform: scale(0.96); }
 
+.paints { grid-area: paints; display: flex; align-items: center; margin-left: -10px; }
 .swatch { position: relative; display: grid; place-items: center; width: var(--hit); height: var(--hit); flex-shrink: 0; }
-
 .swatch::before {
   content: "";
   width: 24px;
@@ -165,35 +228,100 @@ h2 { font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0
   border-radius: 50%;
   background: var(--swatch);
   box-shadow: inset 0 0 0 1px rgb(128 132 134 / 0.4);
-  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: transform 200ms var(--out);
+}
+.swatch::after { content: ""; position: absolute; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--ink); opacity: 0; transform: scale(0.8); transition: opacity 160ms ease, transform 260ms var(--out); }
+.swatch:has(input:checked)::after { opacity: 1; transform: none; }
+.swatch:active::before { transform: scale(0.88); }
+
+/* ---- 시승: 아래 판이 비켜나고, 위에 시간과 속도만 남는다 */
+#app:not([data-mode="drive"]) .hud { display: none; }
+#app[data-mode="drive"] .panel { opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s 160ms; }
+#app[data-mode="drive"] #stage { cursor: default; }
+
+.hud-tools { grid-area: tools; }
+.clock, .speed { font-size: 2.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.clock { grid-area: clock; }
+.speed { grid-area: speed; text-align: right; }
+.unit { margin-left: 4px; font-size: 0.9375rem; font-weight: 500; letter-spacing: 0; }
+.note, .gate { font-size: 0.9375rem; }
+.note { grid-area: note; min-height: 1.5em; }
+.gate { grid-area: gate; align-self: start; font-variant-numeric: tabular-nums; }
+
+.map { grid-area: map; justify-self: end; width: auto; height: 104px; margin-top: 6px; overflow: visible; fill: none; stroke: #fff; }
+.map path { stroke-width: 1.5px; opacity: 0.55; }
+.map line { stroke-width: 2.5px; }
+.map :is(path, line) { vector-effect: non-scaling-stroke; }
+.map circle { fill: #fff; stroke: none; }
+
+.pad { position: absolute; inset: auto 0 0; display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
+.pad { --pedal: clamp(62px, 20vw, 76px); }
+.steer { position: relative; width: clamp(118px, 38vw, 148px); height: var(--pedal); pointer-events: auto; touch-action: none; }
+.steer::before { content: ""; position: absolute; inset: 50% 0 auto; height: 1.5px; background: var(--ink); opacity: 0.4; }
+.steer::after { content: ""; position: absolute; inset: -36px -20px -28px; }
+.steer i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: var(--ink); opacity: 0.86; will-change: transform; }
+.pedals { display: flex; gap: 12px; }
+.pedal { display: grid; place-items: center; width: var(--pedal); height: var(--pedal); border-radius: 50%; border: 1.5px solid var(--ink); font-size: 0.9375rem; font-weight: 600; pointer-events: auto; touch-action: none; transition: transform 120ms var(--out); }
+.pedal[data-on] { background: var(--ink); color: var(--paper); transform: scale(0.95); }
+@media (hover: hover) and (pointer: fine) { .pad { display: none; } }
+
+/* ---- 초점과 마우스 */
+:is(.tab, .go, .quiet, .retry):focus-visible, :is(.tab, .slot, .swatch):has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+:is(.tab, .slot, .quiet, .retry):focus-visible, :is(.tab, .slot):has(input:focus-visible) { border-radius: 3px; }
+.garage .slot:has(input:focus-visible) { outline-offset: -2px; }
+.swatch:has(input:focus-visible) { border-radius: 50%; outline-offset: -4px; }
+#app[data-mode="show"] #stage:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
+
+@media (hover: hover) and (pointer: fine) {
+  :is(.tab, .slot):hover { color: var(--ink); }
+  .slot:hover img { opacity: 1; }
+  .go:hover { opacity: 0.86; }
+  .quiet[href]:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 }
 
-.swatch::after { content: ""; position: absolute; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--ink); opacity: 0; transition: opacity 160ms ease; }
-.swatch:has(input:checked)::after { opacity: 1; }
-.swatch:active::before { transform: scale(0.9); }
-
-:is(.tab:focus-visible, .tab:has(input:focus-visible), .swatch:has(input:focus-visible), .quiet:focus-visible, .retry:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 3px; }
-#stage:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
-
-@media (hover: hover) {
-  .tab:hover { color: var(--ink); }
-}
-
-@media (min-width: 760px) {
+/* ---- 태블릿부터는 여백을 넓힌다 */
+@media (min-width: 600px) {
   :root { --edge: 40px; }
-  .top { padding-top: 32px; }
-  .info { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: baseline; align-self: end; }
-  h2 { grid-column: 1 / -1; font-size: 2.5rem; }
-  .panel { grid-template-columns: minmax(0, 1fr) auto; column-gap: 48px; row-gap: 12px; padding-bottom: 24px; }
-  .quiet { margin-bottom: 0; }
-  #car-line { font-size: 1rem; }
-  .paints { align-self: end; justify-self: end; margin-left: 0; margin-right: -10px; }
-  .tools { justify-self: end; }
-  .tabs, .tools { gap: 28px; }
+  .top { padding-top: 20px; }
+  .panel { padding-bottom: 20px; }
+  .tabs, .hud-tools { gap: 28px; }
   .tab::before { inset: 0 -14px; }
-  #cars { margin-right: 0; padding-right: 0; }
+  .garage { gap: 22px; }
+  .slot { width: 92px; }
+}
+
+/* 넓은 화면: 이름은 왼쪽, 고르는 것은 오른쪽 */
+@media (min-width: 1000px) and (min-height: 481px) {
+  .panel { grid-template: "name name name" auto "about paints go" auto "cars tools tools" auto / minmax(0, 1fr) auto auto; column-gap: 24px; row-gap: 14px; }
+  h2 { font-size: 2.5rem; margin-bottom: -10px; }
+  .about { display: flex; align-items: baseline; gap: 20px; align-self: center; }
+  #car-line { margin-top: 0; font-size: 1rem; }
+  .paints { margin-left: 0; }
+  .tools { align-self: end; gap: 44px; }
+  .garage { margin-right: 0; padding-right: 0; }
+  .clock, .speed { font-size: 3rem; }
+}
+
+/* 낮고 넓은 화면(가로로 든 휴대폰): 두 줄로 줄이고 옆모습은 뺀다 */
+@media (max-height: 480px) {
+  .top { padding-top: 4px; }
+  .panel { grid-template: "name about paints go" auto "cars cars tools tools" auto / auto minmax(0, 1fr) auto auto; column-gap: 20px; padding-bottom: 4px; }
+  .panel::before { top: -40px; }
+  h2 { font-size: 1.5rem; }
+  .about { align-self: center; line-height: 1.4; white-space: nowrap; overflow: hidden; }
+  #car-line { margin-top: 0; font-size: 0.8125rem; }
+  .quiet { padding-block: 0; }
+  .paints { margin-left: 0; }
+  .tools { gap: 28px; }
+  .tabs { gap: 20px; }
+  .tab::before { inset: 0 -10px; }
+  .garage { margin-right: 0; padding-right: 0; }
+  .slot { width: auto; padding: 0; min-height: var(--hit); align-items: center; font-size: 0.9375rem; }
+  .slot img { display: none; }
+  .clock, .speed { font-size: 2rem; }
+  .map { height: 76px; margin-top: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 1ms !important; }
+  *, *::before, *::after, #app { transition-duration: 1ms !important; }
 }

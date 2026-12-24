@@ -1,0 +1,293 @@
+// 시승: 차를 움직이는 물리, 따라가는 카메라, 한 바퀴 기록.
+import { Quaternion, Vector3 } from "three";
+import { Course } from "./course.js";
+import { clamp, ease, mix, smooth, spring, wrap } from "./motion.js";
+import { aim } from "./rig.js";
+
+const STEP = 1 / 120; // 물리는 화면 주사율과 상관없이 늘 같은 간격으로 계산한다
+const GRIP = 11.5; // 타이어가 버티는 옆 가속도(m/s²)
+const PULL = 7.4; // 출발할 때 가속도
+const STOP = 12; // 멈출 때 감속도
+const TOP = 30; // 앞으로 낼 수 있는 속도(m/s)
+const BACK = 5;
+const LOCK = 0.58; // 앞바퀴가 꺾이는 최대 각도
+const PENALTY = 1; // 고깔 하나에 더하는 시간(초)
+
+const X = new Vector3(1, 0, 0);
+const Y = new Vector3(0, 1, 0);
+const turn = new Quaternion();
+const toward = (value, goal, most) => value + clamp(goal - value, -most, most);
+
+export class Drive {
+  constructor(stage, calm, onEvent) {
+    this.stage = stage;
+    this.calm = calm;
+    this.onEvent = onEvent;
+    this.course = new Course();
+    this.input = { steer: 0, gas: 0, brake: 0, hand: 0 };
+    this.cockpit = false;
+    this.brake = 0;
+  }
+
+  // 처음 출발하는 순간 끊기지 않도록 한가할 때 코스의 셰이더를 만들어 둔다.
+  prepare() {
+    this.ready ??= this.stage.prepare(this.course.root);
+    return this.ready;
+  }
+
+  start({ cockpit = false } = {}) {
+    const { stage, course } = this;
+    this.car = stage.car;
+    this.cockpit = cockpit;
+    course.level = this.calm.matches ? 1 : 0;
+    this.car.dry();
+    // 카메라는 보던 자리에서 이어서 차 뒤로 돌아간다.
+    this.now = { ...stage.rig.now };
+    this.vel = { ...stage.rig.vel };
+    this.from = { x: this.now.x, z: this.now.z };
+    this.lead = 0;
+    this.glance = 0;
+    stage.scene.add(course.root);
+    stage.pilot = this;
+    this.reset();
+    stage.wake();
+  }
+
+  stop() {
+    const { stage } = this;
+    stage.scene.remove(this.course.root);
+    stage.pilot = stage.rig;
+    this.brake = 0;
+    this.car.park();
+  }
+
+  // 출발선에 다시 선다.
+  reset() {
+    this.body = { x: 0, z: 0, heading: 0, ahead: 0, across: 0, spin: 0, steer: 0, rolled: 0 };
+    this.push = { along: 0, across: 0 };
+    this.slide = 0;
+    this.shake = 0;
+    this.left = 0;
+    this.lookAz = Math.PI;
+    this.course.resetMarks();
+    this.car.park();
+    this.beginLap(false);
+  }
+
+  beginLap(rolling) {
+    this.time = 0;
+    this.hits = 0;
+    this.splits = [];
+    this.running = rolling;
+    this.gate = 1;
+    this.course.resetCones();
+    this.course.aimAt(1);
+  }
+
+  // 브레이크등과 후진등
+  get lamps() {
+    return { brake: this.brake, reverse: Number(this.body.ahead < -0.2) };
+  }
+
+  get speed() {
+    return Math.hypot(this.body.ahead, this.body.across);
+  }
+
+  // ---- 차
+
+  move(dt) {
+    const { body, input, car } = this;
+    const { front, rear } = car.axles;
+    const base = front - rear;
+    const v = body.ahead;
+    const fast = Math.abs(v);
+
+    // 빠를수록 바퀴를 덜 꺾어서, 화살표를 끝까지 눌러도 도는 만큼만 돈다.
+    const most = Math.min(LOCK, Math.atan((base * GRIP * 1.25) / Math.max(1, v * v)));
+    body.steer = toward(body.steer, input.steer * most, dt * (Math.abs(input.steer) > 0.02 ? 2.6 : 4.2));
+
+    let along = 0;
+    if (input.gas && v > -0.2) along += PULL * input.gas * (1 - (Math.max(0, v) / TOP) ** 1.6);
+    else if (input.gas) along += STOP * input.gas;
+    if (input.brake) {
+      if (v > 0.3) along -= STOP * input.brake;
+      else along -= PULL * 0.5 * input.brake * (1 - clamp(-v / BACK, 0, 1));
+    }
+    if (input.hand) along -= Math.sign(v) * Math.min(6.5, fast / dt);
+    along -= Math.sign(v) * Math.min(0.5 + fast * 0.035, fast / dt);
+
+    // 앞바퀴가 이끄는 만큼 돌되, 타이어가 버티는 힘까지만. 손브레이크를 당기면 뒤가 흐른다.
+    const hold = GRIP * (input.hand ? 0.5 : 1);
+    const wish = (v * Math.tan(body.steer)) / base;
+    const limit = (GRIP * (input.hand ? 1.55 : 1.12)) / Math.max(2, fast);
+    body.spin += (clamp(wish, -limit, limit) - body.spin) * ease(input.hand ? 6 : 11, dt);
+    const need = body.spin * v + (body.spin * -rear - body.across) * 12;
+    const across = clamp(need, -hold, hold);
+    this.slide = clamp((Math.abs(need) - hold) / 9, 0, 1);
+
+    body.ahead += (along + body.spin * body.across) * dt;
+    body.across += (across - body.spin * v) * dt;
+    if (!input.gas && !input.brake && fast < 0.08) body.ahead = 0;
+    if (fast < 0.5) body.across *= 1 - ease(20, dt);
+    body.heading += body.spin * dt;
+
+    const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
+    this.vx = body.ahead * sin + body.across * cos;
+    this.vz = body.ahead * cos - body.across * sin;
+    body.x += this.vx * dt;
+    body.z += this.vz * dt;
+    body.rolled += body.ahead * dt * (input.hand ? 0.1 : 1);
+    this.push.along += (along - this.push.along) * ease(14, dt);
+    this.push.across += (across - this.push.across) * ease(14, dt);
+  }
+
+  place(dt) {
+    const { body, car } = this;
+    car.root.position.set(body.x, 0, body.z);
+    car.root.rotation.y = body.heading;
+    car.now.steer = body.steer;
+    car.turnWheels(body.rolled);
+    const still = this.calm.matches ? 0 : 1;
+    car.lean(this.push.along * still, this.push.across * still, dt, 1.15);
+    car.stepDoors(dt, this.calm.matches);
+
+    const locked = this.input.hand && this.speed > 2 ? 0.6 : 0;
+    const strength = Math.max(this.slide, locked) * 0.5;
+    const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
+    [1, -1].forEach((side, which) => {
+      if (strength < 0.08 || this.speed < 2) return this.course.lift(which);
+      const { rear, track } = car.axles;
+      this.course.mark(which, body.x + sin * rear + cos * track * side, body.z + cos * rear - sin * track * side, Math.atan2(this.vx, this.vz), strength);
+    });
+  }
+
+  // ---- 규칙
+
+  judge(before, dt) {
+    const { course, body, car } = this;
+    if (this.running) this.time += dt;
+    const from = { x: before.x, z: before.z };
+
+    const hits = course.strike({ ...body, vx: this.vx, vz: this.vz, size: car.spec.size });
+    if (hits) {
+      this.hits += hits;
+      this.shake = Math.min(1, this.shake + 0.35);
+      body.ahead *= 0.97;
+      this.onEvent("hit");
+    }
+
+    const result = course.crossing(this.gate, from, body);
+    if (result === "miss") this.onEvent("miss");
+    if (result !== "pass") return;
+    course.beat = 1;
+    this.splits.push(this.total);
+    if (this.gate === 0) {
+      this.onEvent("finish", { time: this.total, hits: this.hits, splits: this.splits });
+      this.beginLap(true);
+      return;
+    }
+    this.gate = (this.gate + 1) % course.gates.length;
+    course.aimAt(this.gate);
+    this.onEvent("gate");
+  }
+
+  get total() {
+    return this.time + this.hits * PENALTY;
+  }
+
+  // ---- 매 프레임. 서 있고 움직이는 것이 없으면 false
+
+  step(dt) {
+    const { body, input, course, stage } = this;
+    const pressed = Boolean(input.gas || input.brake || input.hand || input.steer);
+    if (!this.running && input.gas) this.running = true;
+    this.left += dt;
+    while (this.left >= STEP) {
+      const before = { x: body.x, z: body.z };
+      this.move(STEP);
+      this.judge(before, STEP);
+      this.left -= STEP;
+    }
+    this.place(dt);
+    this.brake += ((body.ahead > 0.2 && (input.brake || input.hand) ? 1 : 0) - this.brake) * ease(24, dt);
+    const floor = course.step(dt, { ...body, dark: smooth(stage.now.dark, 0.3, 1) });
+    this.shake = Math.max(0, this.shake - dt * 2.2);
+    const looking = this.cockpit ? this.sit(dt) : this.follow(dt);
+    this.onEvent("frame");
+    return pressed || this.running || this.speed > 0.01 || floor || looking || this.shake > 0 || this.brake > 0.01;
+  }
+
+  // ---- 카메라
+
+  // 운전석과 바깥 시점을 오갈 때 카메라를 차 바로 뒤에서 시작한다.
+  sitIn(cockpit) {
+    this.cockpit = cockpit;
+    this.lookAz = this.body.heading + Math.PI;
+    this.now.az = this.lookAz;
+    this.vel.az = 0;
+    this.stage.wake();
+  }
+
+  follow(dt) {
+    const { body, now } = this;
+    const { width, height } = this.stage.rig.frame;
+    const tall = width < height;
+    const pace = this.calm.matches ? 0 : smooth(this.speed, 3, 26);
+    // 미끄러질 때는 차 머리가 아니라 실제로 가는 쪽을 조금 더 본다.
+    const drift = body.ahead > 2 ? Math.atan2(body.across, body.ahead) * 0.6 : 0;
+    this.lookAz += wrap(body.heading + drift + Math.PI - this.lookAz) * ease(4.6, dt);
+    const long = this.car.spec.size[2];
+    const goal = {
+      az: now.az + wrap(this.lookAz - now.az),
+      pol: tall ? 1.24 : 1.31,
+      dist: long * (tall ? 1.95 : 1.9) + pace * 0.5,
+      y: 0.95,
+      fov: (tall ? 58 : 40) + pace * 9,
+      shift: tall ? 0.02 : 0.03,
+      ahead: tall ? 1.6 : 1.8,
+    };
+    let alive = false;
+    for (const key of ["az", "pol", "dist", "y", "fov", "shift"]) {
+      spring(this, key, goal[key], key === "az" ? 9 : 5, dt);
+      alive ||= Math.abs(now[key] - goal[key]) > 1e-3;
+    }
+    const pull = ease(9, dt);
+    this.lead = mix(this.lead, goal.ahead, pull);
+    this.from.x *= 1 - pull;
+    this.from.z *= 1 - pull;
+    now.x = body.x + this.from.x - Math.sin(this.lookAz) * this.lead;
+    now.z = body.z + this.from.z - Math.cos(this.lookAz) * this.lead;
+    const { camera, rig } = this.stage;
+    aim(camera, now, rig.frame);
+    this.tremble(camera, 0.16);
+    return alive;
+  }
+
+  sit(dt) {
+    const { camera, rig } = this.stage;
+    const { car, body } = this;
+    const { width, height } = rig.frame;
+    const tall = width < height;
+    const [x, y, z] = car.spec.views.interior.target;
+    car.root.updateMatrixWorld(true);
+    camera.position.set(x, y + 0.02, z).applyMatrix4(car.chassis.matrixWorld);
+    // 굽은 길에서는 고개를 도는 쪽으로 조금 돌린다.
+    const glance = body.steer * (this.calm.matches ? 0 : 0.5);
+    this.glance = mix(this.glance, glance, ease(5, dt));
+    camera.quaternion.setFromRotationMatrix(car.chassis.matrixWorld)
+      .multiply(turn.setFromAxisAngle(Y, Math.PI + this.glance))
+      .multiply(turn.setFromAxisAngle(X, tall ? -0.12 : -0.08));
+    camera.fov = tall ? 78 : 60;
+    camera.setViewOffset(width, height, 0, (tall ? 0.04 : 0) * height, width, height);
+    this.tremble(camera, 0.02);
+    return Math.abs(this.glance - glance) > 1e-3;
+  }
+
+  tremble(camera, reach) {
+    if (!this.shake || this.calm.matches) return;
+    const at = performance.now() / 1000;
+    const force = this.shake * this.shake * reach;
+    camera.position.x += Math.sin(at * 51) * force;
+    camera.position.y += Math.sin(at * 69) * force;
+  }
+}

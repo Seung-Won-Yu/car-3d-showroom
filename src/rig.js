@@ -1,19 +1,16 @@
 // 카메라 하나를 스프링으로 움직인다. 입력을 잠그는 구간이 없어서 이동 중에도 언제든 방향을 바꿀 수 있다.
-const TAU = Math.PI * 2;
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const wrap = (a) => a - TAU * Math.round(a / TAU);
+import { clamp, moving, spring, wrap } from "./motion.js";
+
 const KEYS = ["az", "pol", "dist", "x", "y", "z", "fov", "shift"];
 
-// 임계 감쇠 스프링의 정확한 해. 프레임 간격이 달라도 같은 궤적을 그린다. state는 { now, vel }.
-export function spring(state, key, goal, omega, dt) {
-  const offset = state.now[key] - goal;
-  const decay = Math.exp(-omega * dt);
-  const push = (state.vel[key] + omega * offset) * dt;
-  state.vel[key] = (state.vel[key] - omega * push) * decay;
-  state.now[key] = goal + (offset + push) * decay;
+// 바라보는 점(x, y, z) 둘레의 각도와 거리로 카메라를 놓는다. shift는 글자가 가린 만큼 화면을 밀어 올리는 비율
+export function aim(camera, { az, pol, dist, x, y, z, fov, shift }, { width, height }) {
+  const flat = dist * Math.sin(pol);
+  camera.position.set(x + flat * Math.sin(az), y + dist * Math.cos(pol), z + flat * Math.cos(az));
+  camera.lookAt(x, y, z);
+  camera.fov = fov;
+  camera.setViewOffset(width, height, 0, shift * height, width, height);
 }
-
-export const moving = (state, key, goal) => Math.abs(state.now[key] - goal) > 2e-4 || Math.abs(state.vel[key]) > 1e-3;
 
 export class Rig {
   constructor(camera) {
@@ -179,15 +176,6 @@ export class Rig {
   }
 
   apply() {
-    const { camera, now, frame } = this;
-    const sinP = Math.sin(now.pol);
-    camera.position.set(
-      now.x + now.dist * sinP * Math.sin(now.az),
-      now.y + now.dist * Math.cos(now.pol),
-      now.z + now.dist * sinP * Math.cos(now.az),
-    );
-    camera.lookAt(now.x, now.y, now.z);
-    camera.fov = now.fov;
-    camera.setViewOffset(frame.width, frame.height, 0, now.shift * frame.height, frame.width, frame.height);
+    aim(this.camera, this.now, this.frame);
   }
 }
