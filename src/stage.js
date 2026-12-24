@@ -15,6 +15,7 @@ import {
   Scene,
   TextureLoader,
   Vector2,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -119,12 +120,13 @@ export class Stage {
       if (!materials.has(key)) materials.set(key, this.finish(source, spec, baked ? ao : null, aniso));
       node.material = materials.get(key);
       node.material.userData.onDoor = onDoor;
-      if (source.name.startsWith("glass")) node.renderOrder = 2;
+      if (/^(glass|lens)/.test(source.name)) node.renderOrder = 2;
     });
 
     for (const [name, node] of Object.entries(parts)) {
       node.userData.rest = node.quaternion.clone();
-      if (name.startsWith("wheel")) node.userData.radius = spec.wheelRadius;
+      // 바퀴는 바닥에 닿아 있으니 축의 높이가 곧 반지름이다(앞뒤 크기가 다른 차도 있다).
+      if (name.startsWith("wheel")) node.userData.radius = node.getWorldPosition(new Vector3()).y;
     }
 
     floor.colorSpace = "";
@@ -153,6 +155,8 @@ export class Stage {
     let material;
     if (name.startsWith("glass")) {
       material = new MeshStandardMaterial({ name, color: 0x0c1114, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false });
+    } else if (name === "lens") {
+      material = new MeshStandardMaterial({ name, color: 0xe8edf0, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.24, depthWrite: false });
     } else if (name === "paint" || name === "paint2") {
       material = new MeshPhysicalMaterial({
         name,
@@ -180,7 +184,7 @@ export class Stage {
       material.alphaTest = source.alphaTest;
     }
     material.side = source.side;
-    if (ao && !name.startsWith("glass")) {
+    if (ao && !/^(glass|lens)/.test(name)) {
       material.aoMap = ao;
       material.aoMapIntensity = 1;
     }

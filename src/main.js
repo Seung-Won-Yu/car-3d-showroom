@@ -73,9 +73,15 @@ function setDoors(open) {
 
 function describe() {
   nameEl.textContent = spec.name;
-  creditEl.href = spec.credit.url;
-  creditEl.textContent = `모델 ${spec.credit.author}, CC BY 4.0`;
-  creditEl.title = `${spec.credit.title}. 색, 유리, 크기를 고쳐서 써요.`;
+  // 직접 만든 차는 출처 링크가 없다.
+  if (spec.credit) {
+    creditEl.href = spec.credit.url;
+    creditEl.title = `${spec.credit.title}. 색, 유리, 크기를 고쳐서 써요.`;
+  } else {
+    creditEl.removeAttribute("href");
+    creditEl.removeAttribute("title");
+  }
+  creditEl.textContent = spec.credit ? `모델 ${spec.credit.author}, CC BY 4.0` : "직접 만든 모델";
   app.style.setProperty("--back-top", spec.backdrop[0]);
   app.style.setProperty("--back-floor", spec.backdrop[1]);
   doorButton.hidden = !spec.doorAngle;
