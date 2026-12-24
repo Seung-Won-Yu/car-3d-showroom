@@ -31,6 +31,7 @@
 - 움직임이 없으면 그리기를 멈춥니다.
 - 느린 기기에서는 움직이는 동안만 해상도를 낮추고, 멈추면 원래 해상도로 다시 그립니다.
 - 조명은 이미지 파일 없이 코드로 만들고, 차의 그늘과 바닥 그림자는 미리 구워 둡니다.
+- 휴대폰에서 다른 앱에 다녀오느라 그래픽 메모리가 비워져도, 돌아오면 조명을 다시 만들어 보던 화면을 이어서 보여 줍니다.
 
 ## 로컬 실행
 
@@ -43,24 +44,41 @@ npm run dev
 
 `npm run build`는 정적 배포 파일을 `dist/`에 만듭니다. `main` 브랜치에 푸시하면 GitHub Actions가 빌드해 GitHub Pages에 배포합니다.
 
-## 차 다시 만들기
+## 차 고치고 추가하기
 
-직접 모델링한 차는 `tools/cars/`의 스크립트가 원본입니다. 치수나 부품을 고친 뒤 아래 명령을 실행하면 모델링, 그늘 굽기, 압축을 거쳐 `public/cars/`의 파일이 바뀝니다. Blender 5.1 이상과 Metal을 지원하는 Mac이 필요합니다.
+직접 모델링한 차는 `tools/cars/`의 스크립트가 원본입니다. Blender 5.1 이상과 Metal을 지원하는 Mac이 필요합니다.
+
+치수나 부품을 고친 뒤 아래 명령을 실행하면 모델링, 그늘 굽기, 압축을 거쳐 `public/cars/sedan/`의 파일이 바뀝니다.
 
 ```bash
 tools/cars/build.sh sedan
 ```
 
+굽기 전에 모양만 볼 때는 미리보기를 그립니다. 마지막 값은 스크립트 끝에 적어 둔 시점 이름이고, 쉼표로 여러 개를 적을 수 있습니다.
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/cars/sedan.py -- /tmp front,cabin
+```
+
+새 차를 넣는 순서는 이렇습니다.
+
+1. `tools/cars/`에서 비슷한 차의 스크립트를 복사해 고칩니다. 부품은 오른쪽만 만들고 `car.pair()`로 좌우에 붙이며, 문에 달린 부품에는 `door=True`를 줍니다.
+2. `tools/cars/build.sh <이름>`으로 파일을 만듭니다.
+3. `src/cars.js`의 목록에 이름, 크기, 색, 시점을 적습니다. 목록 맨 앞의 차가 처음 뜹니다.
+
 ## 프로젝트 구성
 
 ```text
-index.html           화면 구조
-src/main.js          버튼, 드래그, 키보드 입력
-src/stage.js         조명, 재질, 차 불러오기와 그리기
-src/rig.js           카메라 움직임
-src/cars.js          차마다 다른 이름, 색, 시점
-public/cars/         압축한 모델과 그늘 이미지
-tools/cars/          직접 만든 차의 모델링 스크립트
+index.html             화면 구조
+src/main.js            버튼, 드래그, 키보드 입력
+src/stage.js           조명, 재질, 차 불러오기와 그리기
+src/rig.js             카메라 움직임
+src/cars.js            차마다 다른 이름, 크기, 색, 시점
+src/styles.css         글자와 버튼 배치
+public/cars/           압축한 모델과 그늘 이미지
+tools/cars/carkit.py   차체, 문, 바퀴, 좌석을 만드는 공용 도구
+tools/cars/bake.py     그늘과 바닥 그림자 굽기, 내보내기
+tools/cars/<이름>.py   차마다 다른 모델링 스크립트
 ```
 
 ## 모델 출처
@@ -70,7 +88,7 @@ tools/cars/          직접 만든 차의 모델링 스크립트
 | 콘셉트카 | [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), Eric Chadwick | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | 스포츠카, 슈퍼카, 대형 세단, 해치백, 쿠페, 세단, 핫로드 | 이 저장소에서 직접 제작 | |
 
-콘셉트카는 원본에서 로고를 지우고, 부품을 합치고, 색과 유리 재질을 바꾸고, 크기를 줄여 압축했습니다.
+콘셉트카는 원본에서 로고를 지우고, 부품을 합치고, 색과 유리 재질과 크기를 바꾸고, 쓰지 않는 데이터를 빼서 압축했습니다.
 
 직접 만든 차 가운데 세 대는 실제 차의 공개된 치수와 사진을 보고 만들었습니다. 도면이나 다른 사람의 모델은 쓰지 않았고, 로고와 상표도 넣지 않았습니다. 세부는 실제 차와 다릅니다.
 
