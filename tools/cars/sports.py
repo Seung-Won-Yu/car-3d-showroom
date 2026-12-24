@@ -4,23 +4,16 @@ import math
 import os
 import sys
 
-import bpy
-
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bake import publish  # noqa: E402
 from carkit import *  # noqa: E402,F403
 
-ARGS = sys.argv[sys.argv.index("--") + 1:]
-OUT = ARGS[0]
-SHOTS = ARGS[1].split(",") if len(ARGS) > 1 else []
-bpy.ops.wm.read_factory_settings(use_empty=True)
+car = Car("sports")
 MATS["seat"] = ((0.36, 0.30, 0.215), 0.0, 0.6)
 MATS["lining"] = ((0.060, 0.056, 0.052), 0.0, 0.85)
 MATS["dash"] = ((0.020, 0.019, 0.019), 0.0, 0.6)
 
 FA, RA, WR = -1.205, 1.067, 0.316
-car = Car()
 
 
 def side(y, xs, top, zs=(0.190, 0.265, 0.48, 0.70)):
@@ -102,7 +95,6 @@ def at(x, path=fp):
     a, b = next((a, b) for a, b in zip(path, path[1:]) if b[0] <= x <= a[0])
     t = (a[0] - x) / max(1e-9, a[0] - b[0])
     return tuple(p + (q - p) * t for p, q in zip(a, b))
-
 
 
 for x, w, h, z, mat in ((0.560, 0.150, 0.052, 0.418, "light_signal"), (0.405, 0.120, 0.060, 0.330, "lens")):
@@ -259,10 +251,7 @@ def make(tag):
 
 
 place_wheels(make, (0.722, FA, WR, 1), (0.744, RA, WR, 1))
-car.finish("sports", (0.80, -0.515, 0.6))
-views = {"front": ((-4.2, -5.0, 1.55), (0, -0.05, 0.52), 57), "rear": ((4.2, 5.0, 1.75), (0, 0.05, 0.52), 57), "side": ((9.0, 0, 0.9), (0, 0, 0.62), 72),
-         "nose": ((-1.3, -4.6, 0.95), (0, -1.75, 0.50), 62), "tail": ((2.4, 4.2, 1.25), (0, 1.75, 0.55), 62), "cabin": ((0.28, 0.34, 1.06), (0.12, -0.9, 0.78), 17), "back": ((0.0, -0.22, 1.08), (0, 1.0, 0.62), 17), "wheel": ((3.0, -2.6, 0.55), (0.8, -1.2, 0.36), 90), "lamp": ((-1.0, -3.3, 0.90), (-0.60, -1.8, 0.62), 90)}
-if SHOTS:
-    preview(f"{OUT}/sports", {k: views[k] for k in SHOTS})
-else:
-    publish(OUT)
+car.finish((0.80, -0.515, 0.6), {
+    "front": ((-4.2, -5.0, 1.55), (0, -0.05, 0.52), 57), "rear": ((4.2, 5.0, 1.75), (0, 0.05, 0.52), 57), "side": ((9.0, 0, 0.9), (0, 0, 0.62), 72),
+    "nose": ((-1.3, -4.6, 0.95), (0, -1.75, 0.50), 62), "tail": ((2.4, 4.2, 1.25), (0, 1.75, 0.55), 62), "cabin": ((0.28, 0.34, 1.06), (0.12, -0.9, 0.78), 17), "back": ((0.0, -0.22, 1.08), (0, 1.0, 0.62), 17), "wheel": ((3.0, -2.6, 0.55), (0.8, -1.2, 0.36), 90), "lamp": ((-1.0, -3.3, 0.90), (-0.60, -1.8, 0.62), 90),
+})

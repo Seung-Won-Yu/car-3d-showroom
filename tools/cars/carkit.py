@@ -1,9 +1,11 @@
 """차를 코드로 모델링하는 작은 도구. Blender 안에서만 돈다.
 좌표: x 오른쪽, y 뒤쪽(앞 범퍼가 음수), z 위. 단위 m."""
 import math
+import sys
 
 import bmesh
 import bpy
+from bake import publish
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -183,15 +185,6 @@ def stick(o, p, n, along=(0, 1, 0)):
     y = z.cross(x)
     o.data.transform(Matrix.Translation(p) @ Matrix((x, y, z)).transposed().to_4x4())
     return o
-
-
-def arc(center, radius, a0, a1, n, plane="yz", x=0.0):
-    out = []
-    for i in range(n):
-        a = math.radians(a0 + (a1 - a0) * i / (n - 1))
-        c, s = radius * math.cos(a), radius * math.sin(a)
-        out.append((x, center[0] + c, center[1] + s) if plane == "yz" else (center[0] + c, x, center[1] + s))
-    return out
 
 
 def inset(poly, d):
@@ -814,10 +807,15 @@ def dial(at, r, tilt=0, face="gap", ring="chrome", needle=40):
 # ---- 묶기, 미리보기, 내보내기
 
 class Car:
-    """차체와 두 문에 부품을 나눠 담는다. 모든 부품은 오른쪽(x>0)만 만들고 뒤집어 붙인다."""
+    """차체와 두 문에 부품을 나눠 담는다. 모든 부품은 오른쪽(x>0)만 만들고 뒤집어 붙인다.
+    명령 끝의 `-- <출력 폴더> [미리보기 이름,...]`을 읽고 빈 장면에서 시작한다."""
 
-    def __init__(self):
+    def __init__(self, name):
+        self.name = name
+        self.out, *shots = sys.argv[sys.argv.index("--") + 1:]
+        self.shots = shots[0].split(",") if shots else []
         self.body, self.doors = [], {1: [], -1: []}
+        bpy.ops.wm.read_factory_settings(use_empty=True)
 
     def add(self, *parts):
         """가운데에 있거나 이미 좌우가 다 있는 부품."""
@@ -825,6 +823,7 @@ class Car:
             self.body.extend(p if isinstance(p, (list, tuple)) else [p])
 
     def pair(self, *parts, door=False):
+        """좌우 한 쌍. door면 문에 붙어 함께 움직인다."""
         for p in parts:
             for o in p if isinstance(p, (list, tuple)) else [p]:
                 a, b = both(o)
@@ -840,8 +839,8 @@ class Car:
             self.doors[s] += parts[s]
         self.pair(frame)
 
-    def finish(self, name, hinge):
-        """hinge: 오른쪽 문 경첩 자리."""
+    def finish(self, hinge, views):
+        """hinge: 오른쪽 문 경첩 자리. views: 미리보기 이름 → (카메라 자리, 보는 곳, 렌즈)."""
         join(self.body, "body")
         join(self.doors[1], "door_l", hinge)
         join(self.doors[-1], "door_r", (-hinge[0], *hinge[1:]))
@@ -850,8 +849,11 @@ class Car:
         tris = sum(len(p.vertices) - 2 for o in parts for p in o.data.polygons)
         pts = [o.matrix_world @ v.co for o in parts for v in o.data.vertices]
         size = [max(p[i] for p in pts) - min(p[i] for p in pts) for i in (1, 0, 2)]
-        print(f"MODEL {name} tris {tris} size {size[0]:.3f} x {size[1]:.3f} x {size[2]:.3f}", flush=True)
-
+        print(f"MODEL {self.name} tris {tris} size {size[0]:.3f} x {size[1]:.3f} x {size[2]:.3f}", flush=True)
+        if self.shots:
+            preview(f"{self.out}/{self.name}", {k: views[k] for k in self.shots})
+        else:
+            publish(self.out)
 
 
 def join(objs, name, origin=None):

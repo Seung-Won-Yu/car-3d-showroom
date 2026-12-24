@@ -4,17 +4,11 @@ import math
 import os
 import sys
 
-import bpy
-
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bake import publish  # noqa: E402
 from carkit import *  # noqa: E402,F403
 
-ARGS = sys.argv[sys.argv.index("--") + 1:]
-OUT = ARGS[0]
-SHOTS = ARGS[1].split(",") if len(ARGS) > 1 else []
-bpy.ops.wm.read_factory_settings(use_empty=True)
+car = Car("limo")
 MATS["seat"] = ((0.34, 0.215, 0.13), 0.0, 0.5)
 MATS["lining"] = ((0.33, 0.285, 0.225), 0.0, 0.85)
 MATS["dash"] = ((0.035, 0.030, 0.028), 0.0, 0.6)
@@ -22,7 +16,6 @@ MATS["wood"] = ((0.055, 0.040, 0.030), 0.0, 0.35)
 MATS["dark"] = ((0.055, 0.057, 0.060), 0.85, 0.30)
 
 FA, RA, WR = -1.590, 1.305, 0.350
-car = Car()
 
 
 def side(y, belt, x=0.0, w=0.852, zs=(0.205, 0.275, 0.480, 0.775), mid=0.0):
@@ -219,10 +212,7 @@ def make(tag):
 
 
 place_wheels(make, (0.808, FA, WR, 1), (0.808, RA, WR, 1), same=True)
-car.finish("limo", (0.88, -0.898, 0.62))
-views = {"front": ((-4.8, -5.8, 1.7), (0, -0.05, 0.64), 54), "rear": ((4.8, 5.8, 1.8), (0, 0.05, 0.64), 54), "side": ((10.0, 0, 0.95), (0, 0, 0.68), 70),
-         "nose": ((-1.5, -4.8, 0.95), (0, -2.0, 0.58), 56), "tail": ((1.6, 5.0, 1.15), (0, 2.0, 0.66), 56), "cabin": ((0.32, 0.30, 1.20), (0.14, -0.9, 0.90), 17), "back": ((0.0, -0.46, 1.22), (0, 1.0, 0.76), 17), "wheel": ((3.2, -3.0, 0.55), (0.9, -1.6, 0.38), 90)}
-if SHOTS:
-    preview(f"{OUT}/limo", {k: views[k] for k in SHOTS})
-else:
-    publish(OUT)
+car.finish((0.88, -0.898, 0.62), {
+    "front": ((-4.8, -5.8, 1.7), (0, -0.05, 0.64), 54), "rear": ((4.8, 5.8, 1.8), (0, 0.05, 0.64), 54), "side": ((10.0, 0, 0.95), (0, 0, 0.68), 70),
+    "nose": ((-1.5, -4.8, 0.95), (0, -2.0, 0.58), 56), "tail": ((1.6, 5.0, 1.15), (0, 2.0, 0.66), 56), "cabin": ((0.32, 0.30, 1.20), (0.14, -0.9, 0.90), 17), "back": ((0.0, -0.46, 1.22), (0, 1.0, 0.76), 17), "wheel": ((3.2, -3.0, 0.55), (0.9, -1.6, 0.38), 90),
+})

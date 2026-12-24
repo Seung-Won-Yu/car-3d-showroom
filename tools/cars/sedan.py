@@ -4,18 +4,11 @@ import math
 import os
 import sys
 
-import bpy
-
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bake import publish  # noqa: E402
 from carkit import *  # noqa: E402,F403
 
-ARGS = sys.argv[sys.argv.index("--") + 1:]
-OUT = ARGS[0]
-SHOTS = ARGS[1].split(",") if len(ARGS) > 1 else []
-bpy.ops.wm.read_factory_settings(use_empty=True)
-
+car = Car("sedan")
 MATS["seat"] = ((0.27, 0.145, 0.07), 0.0, 0.55)
 MATS["lining"] = ((0.16, 0.135, 0.105), 0.0, 0.85)
 MATS["dash"] = ((0.040, 0.032, 0.026), 0.0, 0.6)
@@ -52,7 +45,6 @@ skin = Skin(rows, front=front, rear=rear, levels=4,
             crease_rows={0: lambda j: 0.42 if j >= 4 else 0.38, 10: lambda j: 0.45 if j >= 4 else 0.38,
                          4: lambda j: 0.6 if j >= 5 else 0, 5: lambda j: 0.4 if j >= 5 else 0, 7: lambda j: 0.4 if j >= 5 else 0, 8: lambda j: 0.6 if j >= 5 else 0})
 
-body, doors = [], {1: [], -1: []}
 
 # ---- 유리
 ws = [(-0.645, 0.985), (0.645, 0.985), (0.575, 1.325), (-0.575, 1.325)]
@@ -73,47 +65,47 @@ front_seal = [o for o in seals if any(abs(v.co.y - FW[0][0]) < 0.03 and v.co.x >
 for y in (FA, RA):
     skin.remove(skin.cut(circle((y, WR), 0.352, 44), "side"))
     lip = skin.rail("side", [(y + 0.356 * math.cos(math.radians(a)), WR + 0.356 * math.sin(math.radians(a))) for a in range(-16, 197, 4)], 0.009, "paint", step=1)
-    body += both(lip)
-    body += both(skin.well(y, WR, 0.358, 0.42))
+    car.pair(lip)
+    car.pair(skin.well(y, WR, 0.358, 0.42))
 
 # ---- 앞: 그릴과 네모난 전조등 네 개
 front_z = (0.545, 0.705)
 grille = skin.cut([(-0.415, front_z[0]), (0.415, front_z[0]), (0.415, front_z[1]), (-0.415, front_z[1])], "front")
-body += both(skin.recess(grille, (0, 0.06, 0), "gap", "trim"))
+car.pair(skin.recess(grille, (0, 0.06, 0), "gap", "trim"))
 for a, b in ((0.435, 0.578), (0.594, 0.742)):
     cell = skin.cut([(a, front_z[0]), (b, front_z[0]), (b, front_z[1]), (a, front_z[1])], "front")
     pan = skin.recess(cell, (0, 0.055, 0), "rim_dark", "chrome")
-    body += both(pan)
+    car.pair(pan)
     cx, cz = (a + b) / 2, sum(front_z) / 2
     y = skin.drop("front", cx, cz)[0].y
     yo = skin.drop("front", b - 0.004, cz)[0].y
     bowl = revolve([(0.066, 0.0), (0.058, 0.022), (0.036, 0.040), (0.012, 0.046)], "chrome", 40, at=(cx, y + 0.008, cz), axis="y")
     bulb = revolve([(0.0001, 0.006), (0.010, 0.010), (0.013, 0.022), (0.012, 0.045)], "light_head", 20, at=(cx, y + 0.008, cz), axis="y")
     lens = rbox((b - a - 0.006, 0.006, front_z[1] - front_z[0] - 0.006), (cx, (y + yo) / 2 + 0.004, cz), "lens", 0.0025, 2, rot=(0, 0, math.atan2(yo - y, (b - a) / 2)))
-    body += both(bowl) + both(bulb) + both(lens)
+    car.pair(bowl, bulb, lens)
 for k in range(7):
     z = front_z[0] + 0.0125 + k * 0.0225
     pts = [(x, skin.drop("front", x, z)[0].y + 0.012, z) for x in [0.412 - 0.0412 * i for i in range(11)]]
-    body.append(sweep(wrap(pts), [(0, -0.003), (0.010, -0.0035), (0.010, 0.0035), (0, 0.003)], "trim"))
+    car.add(sweep(wrap(pts), [(0, -0.003), (0.010, -0.0035), (0.010, 0.0035), (0, 0.003)], "trim"))
 pts = [(x, skin.drop("front", x, front_z[1])[0].y, 0) for x in [0.75 - 0.05 * i for i in range(16)]]
 for z in (front_z[1] + 0.004, front_z[0] - 0.004):
-    body.append(sweep(wrap([(x, y, z) for x, y, _ in pts]), [(-0.004, -0.005), (0.003, -0.004), (0.003, 0.004), (-0.004, 0.005)], "chrome"))
+    car.add(sweep(wrap([(x, y, z) for x, y, _ in pts]), [(-0.004, -0.005), (0.003, -0.004), (0.003, 0.004), (-0.004, 0.005)], "chrome"))
 
 # ---- 뒤: 가로로 긴 등
 RZ = (0.595, 0.745)
 for a, b, m in ((0.315, 0.415, "light_head"), (0.42, 0.555, "light_signal"), (0.56, 0.748, "light_tail")):
     cell = skin.cut([(a, RZ[0]), (b, RZ[0]), (b, RZ[1]), (a, RZ[1])], "rear")
-    body += both(skin.recess(cell, (0, -0.012, 0), m, "gap"))
+    car.pair(skin.recess(cell, (0, -0.012, 0), m, "gap"))
     for k in range(1, 5):
         z = RZ[0] + (RZ[1] - RZ[0]) * k / 5
         ps = [(x, skin.drop("rear", x, z)[0].y - 0.010, z) for x in (b - 0.004, (a + b) / 2, a + 0.004)]
-        body += both(tube(ps, 0.0022, "gap", sides=6))
+        car.pair(tube(ps, 0.0022, "gap", sides=6))
 panel = skin.cut([(-0.31, RZ[0]), (0.31, RZ[0]), (0.31, RZ[1]), (-0.31, RZ[1])], "rear")
-body += both(skin.recess(panel, (0, -0.022, 0), "trim", "gap"))
-body.append(rbox((0.46, 0.006, 0.105), (0, skin.drop("rear", 0, 0.66)[0].y - 0.012, 0.662), "plate", 0.003))
+car.pair(skin.recess(panel, (0, -0.022, 0), "trim", "gap"))
+car.add(rbox((0.46, 0.006, 0.105), (0, skin.drop("rear", 0, 0.66)[0].y - 0.012, 0.662), "plate", 0.003))
 pts = [(x, skin.drop("rear", x, RZ[1])[0].y, 0) for x in [0.752 - 0.047 * i for i in range(17)]]
 for z in (RZ[1] + 0.004, RZ[0] - 0.004):
-    body.append(sweep(wrap([(x, y, z) for x, y, _ in pts]), [(-0.004, -0.005), (0.003, -0.004), (0.003, 0.004), (-0.004, 0.005)], "chrome"))
+    car.add(sweep(wrap([(x, y, z) for x, y, _ in pts]), [(-0.004, -0.005), (0.003, -0.004), (0.003, 0.004), (-0.004, 0.005)], "chrome"))
 
 # ---- 범퍼
 prof = [(0.0, -0.085), (0.052, -0.080), (0.066, -0.066), (0.070, 0.012), (0.075, 0.016), (0.075, 0.034), (0.070, 0.038), (0.066, 0.062), (0.054, 0.074), (0.0, 0.078)]
@@ -121,28 +113,20 @@ mats = ["trim"] * 4 + ["chrome"] + ["trim"] * 5
 fp = smooth_path([(0.862, -1.735, 0.43), (0.852, -1.95, 0.43), (0.826, -2.075, 0.43), (0.755, -2.150, 0.43), (0.56, -2.190, 0.43), (0.30, -2.220, 0.43), (0, -2.230, 0.43)], 7)
 rp = smooth_path([(0.862, 1.665, 0.44), (0.850, 1.93, 0.44), (0.826, 2.065, 0.44), (0.755, 2.140, 0.44), (0.56, 2.180, 0.44), (0.30, 2.210, 0.44), (0, 2.220, 0.44)], 7)
 for path in (fp, rp):
-    body.append(sweep(wrap([tuple(p) for p in path]), prof, mats))
+    car.add(sweep(wrap([tuple(p) for p in path]), prof, mats))
 for x in (0.60,):
     y = -2.262
-    body += both(rbox((0.17, 0.02, 0.048), (x, y, 0.402), "light_signal", 0.006, rot=(0, 0, 0.13)))
-body.append(rbox((0.46, 0.006, 0.105), (0, -2.308, 0.415), "plate", 0.003))
-body.append(sweep(wrap([tuple(p) for p in smooth_path([(0.775, -1.80, 0.262), (0.765, -2.02, 0.262), (0.68, -2.115, 0.262), (0.45, -2.165, 0.262), (0, -2.190, 0.262)], 6)]), [(-0.03, 0.03), (0.004, 0.028), (0.020, -0.040), (0.014, -0.046), (-0.03, -0.03)], "trim"))
+    car.pair(rbox((0.17, 0.02, 0.048), (x, y, 0.402), "light_signal", 0.006, rot=(0, 0, 0.13)))
+car.add(rbox((0.46, 0.006, 0.105), (0, -2.308, 0.415), "plate", 0.003))
+car.add(sweep(wrap([tuple(p) for p in smooth_path([(0.775, -1.80, 0.262), (0.765, -2.02, 0.262), (0.68, -2.115, 0.262), (0.45, -2.165, 0.262), (0, -2.190, 0.262)], 6)]), [(-0.03, 0.03), (0.004, 0.028), (0.020, -0.040), (0.014, -0.046), (-0.03, -0.03)], "trim"))
 
 # ---- 문
-parts, frame = skin.door(DOOR)
-for s in (1, -1):
-    doors[s] += parts[s]
-body += both(frame)
+car.open_door(skin, DOOR)
 for o in seals:
-    pair = both(o)
-    if o in front_seal:
-        doors[1].append(pair[0])
-        doors[-1].append(pair[1])
-    else:
-        body += pair
+    car.pair(o, door=o in front_seal)
 
 # ---- 판 이음새와 몰딩
-gap = lambda view, path, w=0.0055: body.extend(both(skin.ribbon(view, path, w, step=0.015)))
+gap = lambda view, path, w=0.0055: car.pair(skin.ribbon(view, path, w, step=0.015))
 arch = [(RA + 0.372 * math.cos(math.radians(a)), WR + 0.372 * math.sin(math.radians(a))) for a in range(176, 128, -4)]
 gap("side", [(0.312, 0.275), (0.90, 0.275)])
 gap("side", arch + [(1.03, 0.66), (1.055, 0.945)])
@@ -155,21 +139,11 @@ gap("rear", [(0.742, 0.882), (0.5, 0.886), (0, 0.89)])
 gap("side", [(1.60, 0.70), (1.74, 0.70), (1.74, 0.83), (1.60, 0.83), (1.60, 0.70)], 0.004)
 strip = lambda a, b: skin.rail("side", [(a, 0.535), (b, 0.535)], 0.017, "trim", step=0.04, flat=0.55)
 line = lambda a, b: skin.rail("side", [(a, 0.535), (b, 0.535)], 0.0055, "chrome", step=0.04, out=0.0085)
-for a, b, where in ((-0.985, -0.668, "b"), (-0.645, 0.295, "d"), (0.32, 0.905, "b")):
+for a, b, door in ((-0.985, -0.668, False), (-0.645, 0.295, True), (0.32, 0.905, False)):
     for o in (strip(a, b), line(a, b)):
-        pair = both(o)
-        if where == "d":
-            doors[1].append(pair[0])
-            doors[-1].append(pair[1])
-        else:
-            body += pair
-for a, b, where in ((-0.62, 0.297, "d"), (0.312, 1.25, "b")):
-    pair = both(skin.rail("side", [(a, 0.948), (b, 0.951)], 0.0065, "chrome", step=0.04))
-    if where == "d":
-        doors[1].append(pair[0])
-        doors[-1].append(pair[1])
-    else:
-        body += pair
+        car.pair(o, door=door)
+for a, b, door in ((-0.62, 0.297, True), (0.312, 1.25, False)):
+    car.pair(skin.rail("side", [(a, 0.948), (b, 0.951)], 0.0065, "chrome", step=0.04), door=door)
 
 
 def handle(y):
@@ -178,69 +152,63 @@ def handle(y):
 
 
 for o in handle(0.205):
-    a, b = both(o)
-    doors[1].append(a)
-    doors[-1].append(b)
+    car.pair(o, door=True)
 for o in handle(0.93):
-    body += both(o)
+    car.pair(o)
 # 거울
 p, n = skin.drop("side", -0.505, 0.955)
 for o in (rbox((0.17, 0.085, 0.115), (p.x + 0.125, -0.52, 1.02), "trim", 0.024, 4, rot=(0, 0, -0.12), taper=(0.94, 0.9)),
           rbox((0.142, 0.004, 0.088), (p.x + 0.128, -0.4755, 1.022), "mirror", 0.0015, 2, rot=(0, 0, -0.12)),
           rbox((0.075, 0.06, 0.045), (p.x + 0.025, -0.515, 0.985), "trim", 0.014)):
-    a, b = both(o)
-    doors[1].append(a)
-    doors[-1].append(b)
+    car.pair(o, door=True)
 # 와이퍼, 배기구, 안테나
 for x in (0.10, -0.42):
     a = skin.drop("front", x, 0.990)[0]
     b = skin.drop("front", x + 0.42, 1.045)[0]
-    body.append(tube([a + Vector((0, -0.01, 0.006)), (a + b) / 2 + Vector((0, -0.020, 0.012)), b + Vector((0, -0.010, 0.006))], 0.0045, "trim"))
-body += [revolve([(0.021, 2.02), (0.021, 2.245), (0.017, 2.245), (0.017, 2.05)], "chrome", 28, at=(x, 0, 0.232), axis="y") for x in (-0.50, -0.445)]
+    car.add(tube([a + Vector((0, -0.01, 0.006)), (a + b) / 2 + Vector((0, -0.020, 0.012)), b + Vector((0, -0.010, 0.006))], 0.0045, "trim"))
+car.add([revolve([(0.021, 2.02), (0.021, 2.245), (0.017, 2.245), (0.017, 2.05)], "chrome", 28, at=(x, 0, 0.232), axis="y") for x in (-0.50, -0.445)])
 
 # ---- 실내
-body += both(skin.shell([f for f in skin.bm.faces if -0.90 < f.calc_center_median().y < 1.56 and f.calc_center_median().z > 0.28], 0.045))
-body.append(rbox((1.50, 2.35, 0.03), (0, 0.32, 0.27), "lining", 0.005))
-body.append(rbox((1.40, 0.95, 0.24), (0, -1.36, 0.60), "gap", 0.02))
-body.append(rbox((1.58, 1.80, 0.05), (0, -0.03, 0.225), "gap", 0.01))
-body.append(rbox((1.10, 3.80, 0.05), (0, 0.0, 0.235), "gap", 0.01))
-body.append(rbox((1.50, 0.03, 0.62), (0, -0.755, 0.58), "lining", 0.005))
-body.append(rbox((0.26, 1.65, 0.17), (0, 0.10, 0.345), "lining", 0.05))
+car.pair(skin.shell([f for f in skin.bm.faces if -0.90 < f.calc_center_median().y < 1.56 and f.calc_center_median().z > 0.28], 0.045))
+car.add(rbox((1.50, 2.35, 0.03), (0, 0.32, 0.27), "lining", 0.005))
+car.add(rbox((1.40, 0.95, 0.24), (0, -1.36, 0.60), "gap", 0.02))
+car.add(rbox((1.58, 1.80, 0.05), (0, -0.03, 0.225), "gap", 0.01))
+car.add(rbox((1.10, 3.80, 0.05), (0, 0.0, 0.235), "gap", 0.01))
+car.add(rbox((1.50, 0.03, 0.62), (0, -0.755, 0.58), "lining", 0.005))
+car.add(rbox((0.26, 1.65, 0.17), (0, 0.10, 0.345), "lining", 0.05))
 for x in (0.37, -0.37):
-    body += seat((x, 0.10, 0.455), 0.50, back=0.58, lean=17)
-    body.append(rbox((0.40, 0.44, 0.12), (x, 0.10, 0.34), "gap", 0.02))
+    car.add(seat((x, 0.10, 0.455), 0.50, back=0.58, lean=17))
+    car.add(rbox((0.40, 0.44, 0.12), (x, 0.10, 0.34), "gap", 0.02))
 for x in (0.34, -0.34):
-    body += seat((x, 0.90, 0.455), 0.60, back=0.47, lean=22, head=False, bolster=0.03)
-body.append(rbox((0.14, 0.50, 0.12), (0, 0.90, 0.46), "seat", 0.035))
-body.append(rbox((0.16, 0.10, 0.50), (0, 1.25, 0.72), "seat", 0.035, 4, rot=(-0.38, 0, 0)))
-body.append(rbox((1.34, 0.28, 0.03), (0, 1.35, 0.935), "lining", 0.01))
-body += [rbox((1.42, 0.34, 0.085), (0, -0.565, 0.885), "dash", 0.032, 5, rot=(0.05, 0, 0)),
-         rbox((1.40, 0.24, 0.17), (0, -0.54, 0.775), "dash", 0.03, 4),
-         rbox((1.36, 0.012, 0.055), (0, -0.415, 0.785), "wood", 0.004),
-         rbox((0.47, 0.26, 0.115), (0.37, -0.475, 0.945), "dash", 0.034, 5, rot=(0.06, 0, 0)),
-         rbox((0.415, 0.02, 0.105), (0.37, -0.349, 0.935), "gap", 0.008, rot=(0.12, 0, 0)),
-         rbox((0.27, 0.20, 0.31), (0, -0.475, 0.645), "dash", 0.03, 4, rot=(-0.20, 0, 0)),
-         rbox((0.24, 0.62, 0.085), (0, -0.09, 0.455), "dash", 0.028, 4)]
+    car.add(seat((x, 0.90, 0.455), 0.60, back=0.47, lean=22, head=False, bolster=0.03))
+car.add(rbox((0.14, 0.50, 0.12), (0, 0.90, 0.46), "seat", 0.035))
+car.add(rbox((0.16, 0.10, 0.50), (0, 1.25, 0.72), "seat", 0.035, 4, rot=(-0.38, 0, 0)))
+car.add(rbox((1.34, 0.28, 0.03), (0, 1.35, 0.935), "lining", 0.01))
+car.add(rbox((1.42, 0.34, 0.085), (0, -0.565, 0.885), "dash", 0.032, 5, rot=(0.05, 0, 0)),
+        rbox((1.40, 0.24, 0.17), (0, -0.54, 0.775), "dash", 0.03, 4),
+        rbox((1.36, 0.012, 0.055), (0, -0.415, 0.785), "wood", 0.004),
+        rbox((0.47, 0.26, 0.115), (0.37, -0.475, 0.945), "dash", 0.034, 5, rot=(0.06, 0, 0)),
+        rbox((0.415, 0.02, 0.105), (0.37, -0.349, 0.935), "gap", 0.008, rot=(0.12, 0, 0)),
+        rbox((0.27, 0.20, 0.31), (0, -0.475, 0.645), "dash", 0.03, 4, rot=(-0.20, 0, 0)),
+        rbox((0.24, 0.62, 0.085), (0, -0.09, 0.455), "dash", 0.028, 4))
 for x, r, a in ((0.455, 0.040, 60), (0.352, 0.040, 95), (0.272, 0.025, 150)):
-    body += dial((x, -0.336, 0.937), r, 7, needle=a)
+    car.add(dial((x, -0.336, 0.937), r, 7, needle=a))
 for k, x in enumerate((-0.075, 0.0, 0.075)):
-    body.append(revolve([(0.0001, 0.016), (0.014, 0.016), (0.017, 0.010), (0.018, 0.0)], "trim", 24, at=(x, -0.395, 0.665), axis="y"))
+    car.add(revolve([(0.0001, 0.016), (0.014, 0.016), (0.017, 0.010), (0.018, 0.0)], "trim", 24, at=(x, -0.395, 0.665), axis="y"))
 for z in (0.735, 0.70):
-    body.append(rbox((0.19, 0.012, 0.026), (0, -0.385 - (0.735 - z) * 0.2, z + 0.01), "gap", 0.004))
+    car.add(rbox((0.19, 0.012, 0.026), (0, -0.385 - (0.735 - z) * 0.2, z + 0.01), "gap", 0.004))
 for x in (-0.60, -0.42, 0.60):
-    body.append(rbox((0.13, 0.012, 0.050), (x, -0.412, 0.842), "gap", 0.005))
-body += wheel_steering((0.37, -0.215, 0.880), 0.188, 24, n=4)
-body.append(tube([(0, -0.10, 0.49), (0, -0.085, 0.60)], 0.007, "chrome"))
-body.append(revolve([(0.0001, 0.036), (0.016, 0.032), (0.022, 0.016), (0.016, 0.0), (0.0001, -0.002)], "trim", 24, at=(0, -0.084, 0.60), axis="z"))
-body.append(rbox((0.032, 0.21, 0.026), (0.0, 0.12, 0.525), "trim", 0.010, rot=(0.16, 0, 0)))
-body.append(rbox((0.21, 0.03, 0.055), (0, -0.155, 1.285), "trim", 0.012))
-body.append(rbox((0.19, 0.003, 0.042), (0, -0.139, 1.285), "mirror", 0.001))
+    car.add(rbox((0.13, 0.012, 0.050), (x, -0.412, 0.842), "gap", 0.005))
+car.add(wheel_steering((0.37, -0.215, 0.880), 0.188, 24, n=4))
+car.add(tube([(0, -0.10, 0.49), (0, -0.085, 0.60)], 0.007, "chrome"))
+car.add(revolve([(0.0001, 0.036), (0.016, 0.032), (0.022, 0.016), (0.016, 0.0), (0.0001, -0.002)], "trim", 24, at=(0, -0.084, 0.60), axis="z"))
+car.add(rbox((0.032, 0.21, 0.026), (0.0, 0.12, 0.525), "trim", 0.010, rot=(0.16, 0, 0)))
+car.add(rbox((0.21, 0.03, 0.055), (0, -0.155, 1.285), "trim", 0.012))
+car.add(rbox((0.19, 0.003, 0.042), (0, -0.139, 1.285), "mirror", 0.001))
 for o in (rbox((0.045, 0.52, 0.05), (0.775, -0.10, 0.665), "seat", 0.018, 4), rbox((0.02, 0.62, 0.17), (0.800, -0.14, 0.50), "lining", 0.01), rbox((0.012, 0.10, 0.020), (0.778, -0.34, 0.80), "chrome", 0.005)):
-    a, b = both(o)
-    doors[1].append(a)
-    doors[-1].append(b)
+    car.pair(o, door=True)
 
-body.append(skin.done())
+car.add(skin.done())
 
 
 def make(tag):
@@ -252,15 +220,8 @@ def make(tag):
     return parts
 
 
-wheels = place_wheels(make, (0.728, FA, WR, 1), (0.728, RA, WR, 1), same=True)
-join(body, "body")
-join(doors[1], "door_l", (0.82, -0.645, 0.6))
-join(doors[-1], "door_r", (-0.82, -0.645, 0.6))
-tris = sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for p in o.data.polygons)
-print("MODEL sedan tris", tris, flush=True)
-views = {"front": ((-4.6, -5.6, 1.7), (0, -0.05, 0.62), 56), "rear": ((4.6, 5.6, 1.7), (0, 0.05, 0.62), 56), "side": ((9.5, 0, 0.95), (0, 0, 0.66), 70),
-         "nose": ((-0.9, -4.6, 0.85), (0, -1.9, 0.60), 60), "tail": ((0.9, 4.6, 0.95), (0, 1.9, 0.62), 60), "cabin": ((0.30, 0.34, 1.17), (0.16, -0.9, 0.86), 17), "back": ((0.0, -0.42, 1.18), (0, 1.0, 0.75), 17), "open": ((4.6, -3.6, 1.5), (0.2, 0.0, 0.62), 60), "wheel": ((3.2, -2.4, 0.5), (0.8, -1.3, 0.42), 70)}
-if SHOTS:
-    preview(f"{OUT}/sedan", {k: views[k] for k in SHOTS})
-else:
-    publish(OUT)
+place_wheels(make, (0.728, FA, WR, 1), (0.728, RA, WR, 1), same=True)
+car.finish((0.82, -0.645, 0.6), {
+    "front": ((-4.6, -5.6, 1.7), (0, -0.05, 0.62), 56), "rear": ((4.6, 5.6, 1.7), (0, 0.05, 0.62), 56), "side": ((9.5, 0, 0.95), (0, 0, 0.66), 70),
+    "nose": ((-0.9, -4.6, 0.85), (0, -1.9, 0.60), 60), "tail": ((0.9, 4.6, 0.95), (0, 1.9, 0.62), 60), "cabin": ((0.30, 0.34, 1.17), (0.16, -0.9, 0.86), 17), "back": ((0.0, -0.42, 1.18), (0, 1.0, 0.75), 17), "open": ((4.6, -3.6, 1.5), (0.2, 0.0, 0.62), 60), "wheel": ((3.2, -2.4, 0.5), (0.8, -1.3, 0.42), 70),
+})
