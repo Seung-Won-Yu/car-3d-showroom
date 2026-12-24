@@ -33,7 +33,15 @@ for g in ("wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"):
     car.move(g, node="wheel_rim", mat="rim_chrome", where=near, frm="body")
     # 브레이크 원판과 구멍은 바퀴와 돌고, 캘리퍼 볼트(바깥쪽 가장자리)는 남는다
     car.move(g, mat="Discs", where=lambda lo, hi: (middle(lo, hi)[:, 0] * x > 0) & (np.hypot(middle(lo, hi)[:, 1] - y, middle(lo, hi)[:, 2] - z) < 0.155) & (abs(middle(lo, hi)[:, 0]) < 0.825), frm="body")
+wheel = lambda lo, hi: (lo > [0.15, 0.62, 0.18]).all(1) & (hi < [0.54, 1.0, 0.33]).all(1)
+car.move("steer", where=wheel, frm="body")
+car.spin("steer", mat="^leather_int$")
+car.move("needle_rpm", mat="chrom_int", where=lambda lo, hi: (lo > [0.32, 0.82, 0.48]).all(1) & (hi < [0.39, 0.87, 0.495]).all(1), frm="body")
+car.pivots["needle_rpm"], car.axes["needle_rpm"] = (0.3402, 0.8522, 0.4875), [0, 0.107, -0.9943]
 print("  경계", *(v.round(3) for v in car.bounds()))
+# 꺼져 있던 화면. 쇼룸이 속도와 지도를 그린다
+for name, x0, x1, z in (("left", 0.37, 0.57, 0.43), ("right", 0.11, 0.31, 0.43), ("mini", 0.31, 0.37, 0.49), ("middle", -0.23, 0.13, 0.45)):
+    car.recast(f"screen_{name}", old="monitor", where=lambda lo, hi: (lo > [x0, 0.7, z]).all(1) & (hi < [x1, 0.92, 0.51]).all(1))
 car.recast("led", node="headlights_flash", old="lights")
 
 dark = [0.012, 0.012, 0.013]
@@ -41,6 +49,10 @@ hide = [0.022, 0.021, 0.02]
 car.look("body_main", "paint", error=0, shade=0.5)
 car.look("windows", "glass", alpha=0.42)
 car.look("lights|monitor|headlights_pattern", "lens", alpha=0.2)
+car.look("screen_left", "screen_left", color=[0, 0, 0], rough=0.3, metal=0)
+car.look("screen_right", "screen_right", color=[0, 0, 0], rough=0.3, metal=0)
+car.look("screen_mini", "screen_mini", color=[0, 0, 0], rough=0.3, metal=0)
+car.look("screen_middle", "screen_middle", color=[0, 0, 0], rough=0.3, metal=0)
 car.look("led", "light_head", color=[0.8, 0.82, 0.84], glow=[0.35, 0.35, 0.35], rough=0.3, metal=0)
 car.look("red_light_main", "light_tail", color=[0.4, 0.004, 0.003], glow=[0.14, 0.001, 0.0], rough=0.4, metal=0)
 car.look("reflectors", "reflector", color=[0.3, 0.006, 0.006], rough=0.15, metal=0.2, maps={"normal": 256})

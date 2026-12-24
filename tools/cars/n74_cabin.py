@@ -12,9 +12,9 @@ MATS.update({
     "alu": ((0.36, 0.37, 0.39), 1.0, 0.42), "alu_dark": ((0.10, 0.10, 0.108), 1.0, 0.45), "plastic": ((0.014, 0.014, 0.015), 0.0, 0.55),
     "bare": ((0.050, 0.050, 0.054), 0.5, 0.55), "cage": ((0.020, 0.020, 0.022), 0.4, 0.38), "accent": ((0.10, 0.36, 0.56), 0.0, 0.5),
     "belt": ((0.022, 0.023, 0.026), 0.0, 0.8), "red": ((0.42, 0.012, 0.010), 0.0, 0.4), "screen": ((0.006, 0.008, 0.010), 0.0, 0.1),
-    "seam": ((0.010, 0.010, 0.011), 0.0, 0.9), "screen_dim": ((0.09, 0.14, 0.17), 0.0, 0.4),
+    "seam": ((0.010, 0.010, 0.011), 0.0, 0.9), "screen_drive": ((0, 0, 0), 0.0, 0.3), "screen_dim": ((0.09, 0.14, 0.17), 0.0, 0.4),
 })
-USED = "suede panel carbon alu alu_dark plastic bare cage accent belt red screen screen_ui screen_dim seam mirror".split()
+USED = "suede panel carbon alu alu_dark plastic bare cage accent belt red screen screen_drive screen_dim seam mirror".split()
 
 at = lambda x, y, z: (x, -z, y)
 box = lambda size, p, mat, bevel=0.004, seg=2, rot=(0, 0, 0): rbox((size[0], size[2], size[1]), at(*p), mat, bevel, seg, rot)  # size: 너비, 높이, 길이
@@ -27,24 +27,6 @@ def slab(outline, x0, x1, mat, angle=30):
 
 def bolt(p, mat="alu_dark", r=0.0055, normal=(0, 1, 0)):
     return stick(revolve([(0.0001, 0.003), (r * 0.6, 0.003), (r, 0.0015), (r, 0)], mat, 10, axis="z"), at(*p), at(*normal), along=(0.3, 0.9, 0.2))
-
-
-def word(text, size, p, mat):
-    """운전자를 마주 보는 글자."""
-    curve = bpy.data.curves.new("word", "FONT")
-    curve.body, curve.size, curve.align_x, curve.align_y, curve.resolution_u = text, size, "CENTER", "CENTER", 3
-    o = bpy.data.objects.new("word", curve)
-    bpy.context.scene.collection.objects.link(o)
-    bpy.context.view_layer.update()
-    mesh = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    bpy.data.objects.remove(o)
-    mesh.transform(Matrix.Translation(at(*p)) @ Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0))).to_4x4())
-    mesh.materials.clear()
-    from carkit import material
-    mesh.materials.append(material(mat))
-    made = bpy.data.objects.new("word", mesh)
-    bpy.context.scene.collection.objects.link(made)
-    return made
 
 
 def ribbon(points, normals, width, mat, thick=0.003):
@@ -76,16 +58,10 @@ def dashboard():
     for y, z in ((0.945, 0.60), (0.945, 0.74), (0.872, 0.60), (0.872, 0.74)):
         parts.append(bolt((x0, y, z), normal=(-1, 0, 0)))
 
-    # 화면: 속도와 막대만 있는 자체 디자인
+    # 화면
     parts += [box((0.505, 0.090, 0.006), (0.366, 0.906, 0.634), "screen", 0.002, 1), box((0.012, 0.094, 0.055), (0.098, 0.906, 0.612), "plastic", 0.003, 1)]
-    z = 0.6295
-    parts += [word("0", 0.040, (0.37, 0.925, z), "screen_ui"), word("km/h", 0.010, (0.335, 0.917, z), "screen_dim"), word("P", 0.026, (0.255, 0.916, z), "screen_ui"), word("R  N  D", 0.010, (0.255, 0.890, z), "screen_dim")]
-    parts += [word("100%", 0.013, (0.490, 0.928, z), "screen_ui"), word("H2", 0.010, (0.560, 0.928, z), "screen_dim"), word("20°", 0.013, (0.160, 0.928, z), "screen_ui")]
-    for k in range(12):
-        parts.append(box((0.0060, 0.012 + 0.0015 * k, 0.0006), (0.573 - 0.0095 * k, 0.878 + 0.00075 * k, z), "screen_ui" if k < 9 else "screen_dim", 0, 1))
-        parts.append(box((0.0042, 0.0085, 0.0006), (0.200 - 0.0068 * k, 0.880, z), "red" if k > 9 else "screen_dim", 0, 1))
-    for x in (0.305, 0.435):
-        parts.append(box((0.0010, 0.066, 0.0006), (x, 0.906, z), "screen_dim", 0, 1))
+    # 앞면은 쇼룸이 속도를 그리는 화면
+    parts.append(box((0.497, 0.082, 0.0006), (0.366, 0.906, 0.6305), "screen_drive", 0, 1))
 
     # 송풍구: 얇은 원판을 겹친 원통 두 개
     for x in (0.045, -0.062):
@@ -173,7 +149,7 @@ def steering(x, y, z, tilt=22):
     turn = Matrix.Translation(at(x, y, z)) @ Matrix.Rotation(math.radians(tilt), 4, "X") @ Matrix.Rotation(math.pi, 4, "Z")
     for p in parts:
         p.data.transform(turn)
-    return parts
+    return parts[:-3], parts[-3:]  # 도는 핸들, 가만히 있는 기둥과 막대
 
 
 def pedals(x):
@@ -334,10 +310,14 @@ def nap(n=128, strength=1.5):
 def build(car):
     car.tile("carbon", 0.040, color=weave())
     car.tile("suede", 0.055, normal=nap())
-    car.add([*dashboard(), *console(), *steering(0.37, 0.752, 0.385), *pedals(0.37), *bucket(0.37), *bucket(-0.37), *cage(), *room()])
+    hub = (0.37, 0.752, 0.385)
+    wheel, column = steering(*hub)
+    car.add(wheel, "steer")
+    car.spin("steer", at=hub, mat="^suede$")
+    car.add([*dashboard(), *console(), *column, *pedals(0.37), *bucket(0.37), *bucket(-0.37), *cage(), *room()])
     car.add(door(1), "door_l")
     car.add(door(-1), "door_r")
     for name in USED:
         color, metal, rough = MATS[name]
-        more = {"carbon": {"maps": {"color": 128}}, "suede": {"maps": {"normal": 128}}, "screen_ui": {"glow": [0.42, 0.62, 0.74]}, "screen_dim": {"glow": [0.05, 0.08, 0.10]}}.get(name, {})
+        more = {"carbon": {"maps": {"color": 128}}, "suede": {"maps": {"normal": 128}}, "screen_dim": {"glow": [0.05, 0.08, 0.10]}}.get(name, {})
         car.look(name, name, color=list(color), metal=metal, rough=rough, error=0, **more)

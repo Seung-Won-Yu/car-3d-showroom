@@ -166,7 +166,7 @@ class Car:
             p.pos, p.nrm = p.pos @ turn.T * scale, p.nrm @ turn.T
         lo, hi = self.bounds()
         self.shift(-(lo + hi) / 2 * [not centred, 0, 1] - [0, lo[1], 0])
-        self.pivots, self.looks, self.patches, self.origin, self.sheets, self.tiles = {}, {}, {}, {}, {}, {}
+        self.pivots, self.axes, self.looks, self.patches, self.origin, self.sheets, self.tiles = {}, {}, {}, {}, {}, {}, {}
 
     def shift(self, by):
         for p in self.parts:
@@ -333,6 +333,15 @@ class Car:
         self.parts.append(Part("jamb", mat, pos, nrm, uv, tri, group))  # 문 쪽은 바깥을 보고
         if both:
             self.parts.append(Part("jamb", mat, pos.copy(), -nrm, uv, tri[:, ::-1], "body"))  # 차체 쪽은 문을 본다
+
+    def spin(self, group, at=None, node=None, mat=None):
+        """핸들이나 바늘처럼 납작한 묶음이 도는 축을 잰다. 가장 얇은 방향이 축이고 운전석을 향한다. node와 mat으로 잴 조각을 고른다."""
+        pos = np.concatenate([p.pos[np.unique(p.tri)] for p in self.find(node, mat, group)])
+        middle = (pos.min(0) + pos.max(0)) / 2
+        axis = np.linalg.svd(pos - pos.mean(0), full_matrices=False)[2][2]
+        axis *= -np.sign(axis[2])
+        self.pivots[group], self.axes[group] = tuple(middle if at is None else at), [round(float(v), 4) for v in axis]
+        print(f"  축 {group}", np.round(self.pivots[group], 3), "방향", self.axes[group])
 
     def recast(self, mat, node=None, old=None, where=None, faces=None, tone=None):
         """고른 면에 새 재질 이름을 붙인다. 그림은 원래 재질의 것을 쓴다."""
@@ -645,7 +654,7 @@ class Car:
             meshes.append({"name": group, "primitives": primitives})
             nodes.append({"name": f"{group}_mesh", "mesh": len(meshes) - 1})
             # 압축이 메시 노드의 원점을 옮기므로 회전축은 부모 노드에 둔다
-            nodes.append({"name": group, "children": [len(nodes) - 1], "translation": [float(v) for v in self.pivots.get(group, (0, 0, 0))]})
+            nodes.append({"name": group, "children": [len(nodes) - 1], "translation": [float(v) for v in self.pivots.get(group, (0, 0, 0))], **({"extras": {"axis": self.axes[group]}} if group in self.axes else {})})
         used_extensions = ["KHR_texture_transform"] if "KHR_texture_transform" in json.dumps(materials) else []
         doc = {
             "asset": {"version": "2.0", "extras": self.doc["asset"].get("extras", {})}, "scene": 0, "scenes": [{"nodes": list(range(1, len(nodes), 2))}],

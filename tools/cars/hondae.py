@@ -18,8 +18,15 @@ for side, left in (("l", 1), ("r", -1)):
     car.move(f"door_{side}", node=r"^CristalLateral_", mat=r"^Cristal$", where=here)
     car.move(f"door_{side}_rear", node=r"^(?!Barra)(.*Puertas?Trasera|TrianguloTrasero|GomaInteriorCristalesTraserosTriangulo|GomaCristalTrasero|ManetaPuertasTraseras)", where=here, frm="body")
     car.move(f"door_{side}_rear", node=r"^CristalLateral_", mat=r"^CristalTintado$", where=here)
+    # 창문 아래 띠는 앞뒤 문에 걸쳐 한 줄로 되어 있어서 문이 갈리는 자리에서 나눈다
+    belt = lambda c: (c[:, 0] * left > 0) & (c[:, 2] > -0.352)
+    car.move(f"door_{side}", node=r"^(MarcoCristalesLateralesLateral|BlackVentanillasGoma_)", faces=belt, frm="body")
+    car.move(f"door_{side}_rear", node=r"^(MarcoCristalesLaterales|BlackVentanillasGoma_)", faces=lambda c: (c[:, 0] * left > 0) & (c[:, 2] <= -0.352), frm="body")
     car.pivots[f"door_{side}"] = (left * 0.80, 0.6, 0.86)
     car.pivots[f"door_{side}_rear"] = (left * 0.82, 0.6, -0.28)
+car.move("steer", node=r"^(?!BaseTraseraVolante_)(?!.*Intermitentes).*Volante", frm="body")
+car.spin("steer", node="^BaseCueroVolante")
+car.recast("driver", node=r"^Plane\.040_")  # 핸들 뒤 화면. 쇼룸이 속도를 그린다
 print("  경계", *(v.round(3) for v in car.bounds()))
 
 car.recast("cover", r"^(CristalFaros|CristalLuces|FrontBajos|CristalPlastico|LucesTecho)", r"^Cristal$")
@@ -52,6 +59,7 @@ car.look("Sews", "stitch", rough=0.75, metal=0, blend=True, maps={"color": 256})
 car.look("SteeringWheel", "steering", rough=1, metal=1, maps={"color": 512, "rough": 512, "normal": 1024}, error=0.3)
 car.look("Buttons-Detailtext", "buttons", rough=1, metal=1, maps={"color": 1024, "rough": 512, "glow": 1024}, error=0.3)
 car.look("ScreenTexture", "screen_ui", rough=0.3, metal=0, maps={"color": 1024, "glow": 1024})
+car.look("driver", "screen_drive", color=[0, 0, 0], rough=0.3, metal=0)
 car.look("RoofLights", "lamp_cabin", color=[0.8, 0.8, 0.78], rough=0.3, metal=0)
 
 car.bake(out, seats=[(0.36, 1.15, -0.1), (-0.36, 1.15, -0.1), (0, 1.1, -0.9)], clear=r"Cristal|CristalTintado|cover|HeadLampGlasses|RearLampGlasses")

@@ -38,6 +38,9 @@ skin = [(187, 334), (160, 400), (129, 497), (133, 640), (143, 810), (164, 922), 
 trim = [(296, 318), (285, 380), (276, 470), (271, 640), (266, 800), (290, 838), (1268, 838), (1268, 700), (1270, 497), (1271, 320)]
 sill = [(1275, 299), (1245, 303), (970, 322), (465, 318), (300, 312), (262, 331)]
 sill_inside = [(1262, 312), (1230, 314), (965, 323), (465, 320), (330, 313), (300, 312)]
+rim = lambda lo, hi: (lo > [-0.61, 0.69, 0.36]).all(1) & (hi < [-0.23, 1.06, 0.58]).all(1) & (lo[:, 0] < -0.59)
+car.move("steer", mat="FF_interior", where=rim, frm="body")
+car.spin("steer")
 # 좌석과 계기판은 문 자리와 겹쳐 보여도 차체에 남긴다. 문에 달린 것은 내장재와 손잡이뿐이다
 car.move("stay", mat="FF_interior", where=lambda lo, hi: ((hi - lo)[:, 2] < 2.5) & (abs(middle(lo, hi)[:, 0]) < 0.75), frm="body")
 for side, left in (("l", 1), ("r", -1)):
@@ -68,6 +71,9 @@ car.look("signal", "light_signal", color=[0.65, 0.17, 0.01], rough=0.3, metal=0)
 car.look("tail", "light_tail", color=[0.4, 0.004, 0.003], glow=[0.14, 0.001, 0], rough=0.35, metal=0)
 car.look("FF_underside_wheels", "running_gear", metal=1, rough=1, error=0.2, maps={"color": 1024, "normal": 2048, "rough": 512})
 car.look("FF_interior", "cabin", metal=1, rough=1, error=0.2, maps={"color": 2048, "normal": 2048, "rough": 1024})
+for mat in (body, "FF_underside_wheels", "FF_interior"):
+    car.patch(mat, "color")["steel"] = True
+car.patch(body, "rough")["fine"] = car.patch("FF_underside_wheels", "rough")["fine"] = True
 
 car.bake(out, seats=[(-0.36, 1.12, -0.1), (0.36, 1.12, -0.1), (0, 1.08, -0.8)], clear="FF_windows|cover")
 car.write(out)

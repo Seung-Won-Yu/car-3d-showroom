@@ -54,6 +54,7 @@ function slim(primitive) {
 // patch.fill: 덮어 칠할 네모 [x, y, 너비, 높이, 색](0~1), patch.areas: 덮어 칠할 다각형 [색, x, y, x, y, …],
 // patch.rings: 덮어 칠할 고리 [x, y, 반지름, 두께, 색],
 // patch.wipe: 둘레 색으로 덮을 네모 [x, y, 너비, 높이],
+// patch.steel: 푸르스름하게 칠해진 금속을 회색으로 되돌린다, patch.fine: 거칠기 그림을 덜 뭉갠다(크롬에 네모 얼룩이 비칠 때),
 // patch.paint: 차체 색을 고르는 식의 기준색, near: 색이 달라도 되는 정도, even: 밝기가 달라도 되는 정도
 async function around(image, [x, y, w, h]) {
   const { data, info } = await image.clone().removeAlpha().extract({ left: x, top: y, width: w, height: h }).raw().toBuffer({ resolveWithObject: true });
@@ -77,6 +78,19 @@ async function shrink(texture) {
   for (const [x, y, r, w, color] of patch.rings ?? []) boxes.push(`<circle cx="${x * width}" cy="${y * height}" r="${r * width}" stroke="${color}" stroke-width="${w * width}" fill="none"/>`);
   let work = sharp(boxes.length ? await image.composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${boxes.join("")}</svg>`) }]).png().toBuffer() : texture.getImage());
   if (width > size) work = work.resize(size, Math.round((height / width) * size), { kernel: "lanczos3" });
+  if (patch.steel && role === "color") {
+    const { data, info } = await work.removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    for (let i = 0; i < data.length; i += 3) {
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      const top = Math.max(r, g, b);
+      const tint = (top - Math.min(r, g, b)) / Math.max(top, 1);
+      // 파란 쪽으로 옅게 치우친 밝은 자리만 고른다. 짙은 파란 부품과 다른 색은 그대로 둔다.
+      const steel = b >= r ? Math.min(1, Math.max(0, (top - 90) / 40)) * Math.min(1, Math.max(0, (0.34 - tint) / 0.1)) : 0;
+      const gray = r * 0.3 + g * 0.5 + b * 0.2;
+      for (let k = 0; k < 3; k += 1) data[i + k] = Math.round(data[i + k] * (1 - steel) + gray * steel);
+    }
+    work = sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } });
+  }
   if (patch.paint && role === "color") {
     // 칠한 자리는 색을 빼고 밝기만 남긴다. 얼마나 칠해졌는지는 투명도에 적어 두고 쇼룸에서 고른 색을 곱한다.
     const { data, info } = await work.removeAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -94,7 +108,7 @@ async function shrink(texture) {
     }
     work = sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } });
   }
-  const quality = { color: 80, normal: 90, rough: 74, glow: 82 }[role];
+  const quality = { color: 80, normal: 90, rough: patch.fine ? 92 : 74, glow: 82 }[role];
   texture.setImage(await work.webp({ quality, alphaQuality: 90, effort: 6, smartSubsample: true }).toBuffer()).setMimeType("image/webp").setExtras({});
 }
 
