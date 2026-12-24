@@ -1,435 +1,290 @@
 import "./styles.css";
+import { cars } from "./cars.js";
+import { Stage } from "./stage.js";
 
-const app = document.querySelector("#app");
-const sketchfabFrame = document.querySelector("#sketchfab-frame");
-const statusEl = document.querySelector("#status");
-const modelKicker = document.querySelector("#model-kicker");
-const modelTitle = document.querySelector("#model-title");
-const modelDescription = document.querySelector("#model-description");
-const sourceLink = document.querySelector("#source-link");
-const rotateButton = document.querySelector("#rotate-toggle");
-const resetButton = document.querySelector("#reset-view");
-const viewTabs = Array.from(document.querySelectorAll("[data-view]"));
+const $ = (selector) => document.querySelector(selector);
+const app = $("#app");
+const canvas = $("#stage");
+const nameEl = $("#car-name");
+const lineEl = $("#car-line");
+const creditEl = $("#credit");
+const spinButton = $("#spin");
+const doorButton = $("#door");
+const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const MODEL = {
-  uid: "9d21deaa0174412283965baf323133a1",
-  kicker: "Sketchfab embed",
-  title: "Generic Hatchback with Interior",
-  description: "실내, 문, 트렁크, 페달, 기어, 스티어링 휠이 포함된 일반 해치백 모델입니다.",
-  source:
-    "https://sketchfab.com/3d-models/car-generic-hatchback-gameready-with-interior-9d21deaa0174412283965baf323133a1",
-  embed:
-    "https://sketchfab.com/models/9d21deaa0174412283965baf323133a1/embed?autostart=1&ui_theme=dark&ui_infos=0&ui_watermark=1",
-  annotationTargets: {
-    interior: 5,
-    wheel: 2,
-  },
-  annotationHints: {
-    interior: ["interior", "steering", "gear", "pedal", "seat"],
-    wheel: ["wheel", "tyre", "tire", "rim"],
-  },
-  exteriorCamera: {
-    desktop: {
-      position: [3.85, -0.55, 0.88],
-      target: [0.33, -0.34, 0.1],
-      zoomIn: 2.35,
-      zoomOut: 4.15,
-    },
-    mobile: {
-      position: [11.5, -0.85, 2.0],
-      target: [0.33, -0.34, 0.1],
-      zoomIn: 7.8,
-      zoomOut: 11.55,
-    },
-  },
-  detailCameras: {
-    interior: {
-      position: [0.4135944854491955, 0.11356020909817466, 0.4766992571153902],
-      target: [0.2794878094865748, -0.38776405708327, 0.21682394800724927],
-      zoomIn: 0.22,
-      zoomOut: 1.05,
-      label: "실내",
-    },
-    wheel: {
-      position: [2.0947975627735005, -2.2538333221297835, 0.16602774263855016],
-      target: [0.3535156982153933, -0.349130046564729, 0.10409372688949156],
-      zoomIn: 0.9,
-      zoomOut: 3.15,
-      label: "휠",
-    },
-  },
-};
+const VIEWS = [
+  { id: "exterior", label: "외관" },
+  { id: "interior", label: "실내" },
+  { id: "wheel", label: "휠" },
+];
 
-let sketchfabApi = null;
-let sketchfabReady = false;
-let sketchfabDefaultCamera = null;
-let sketchfabAnnotations = [];
-let activeView = "exterior";
-let pendingView = "exterior";
-let autoSpin = false;
-let spinAngle = 0;
-let spinTimer = null;
-let resizeTimer = null;
-let cameraGuardTimer = null;
-let isMovingCamera = false;
+let stage;
+let spec = cars[0];
+let view = "exterior";
+let turn = 0;
 
-function setStatus(message) {
-  statusEl.textContent = message;
-}
+// ---- 고르는 버튼은 모두 라디오라서 키보드로도 같은 방식으로 움직인다
 
-function setActiveTab(viewName) {
-  activeView = viewName;
-  viewTabs.forEach((button) => {
-    button.classList.toggle("is-active", button.dataset.view === viewName);
-  });
-}
-
-function setRotationButtonState(enabled) {
-  rotateButton.setAttribute("aria-pressed", String(enabled));
-  rotateButton.textContent = enabled ? "자동 회전 켬" : "자동 회전 끔";
-}
-
-function setModelDetails() {
-  modelKicker.textContent = MODEL.kicker;
-  modelTitle.textContent = MODEL.title;
-  modelDescription.textContent = MODEL.description;
-  sourceLink.href = MODEL.source;
-}
-
-function normalizeText(value) {
-  if (value && typeof value === "object") {
-    return [value.raw, value.rendered, value.name, value.title, value.description, value.text]
-      .map(normalizeText)
-      .join(" ");
-  }
-
-  return String(value || "").toLowerCase();
-}
-
-function getAnnotationIndex(viewName) {
-  const targetIndex = MODEL.annotationTargets[viewName];
-
-  if (
-    Number.isInteger(targetIndex) &&
-    targetIndex >= 0 &&
-    targetIndex < sketchfabAnnotations.length
-  ) {
-    return targetIndex;
-  }
-
-  const hints = MODEL.annotationHints[viewName];
-  if (!hints?.length || !sketchfabAnnotations.length) return null;
-
-  const foundIndex = sketchfabAnnotations.findIndex((annotation) => {
-    const haystack = [
-      annotation.name,
-      annotation.title,
-      annotation.content,
-      annotation.description,
-      annotation.text,
-    ]
-      .map(normalizeText)
-      .join(" ");
-
-    return hints.some((hint) => haystack.includes(normalizeText(hint)));
-  });
-
-  return foundIndex >= 0 ? foundIndex : null;
-}
-
-function getExteriorCamera() {
-  const preset = window.innerWidth < 700 ? MODEL.exteriorCamera.mobile : MODEL.exteriorCamera.desktop;
-
-  return {
-    position: [...preset.position],
-    target: [...preset.target],
-    zoomIn: preset.zoomIn,
-    zoomOut: preset.zoomOut,
-    label: "외관",
-  };
-}
-
-function getAnnotationCamera(viewName) {
-  const annotationIndex = getAnnotationIndex(viewName);
-  const annotation = Number.isInteger(annotationIndex) ? sketchfabAnnotations[annotationIndex] : null;
-  const position = toVector(annotation?.eye);
-  const target = toVector(annotation?.target);
-
-  if (!position || !target) return null;
-
-  return { position, target };
-}
-
-function getViewCamera(viewName) {
-  if (viewName === "exterior") return getExteriorCamera();
-
-  const fallback = MODEL.detailCameras[viewName];
-  const annotationCamera = getAnnotationCamera(viewName);
-
-  return {
-    position: annotationCamera?.position || [...fallback.position],
-    target: annotationCamera?.target || [...fallback.target],
-    zoomIn: fallback.zoomIn,
-    zoomOut: fallback.zoomOut,
-    label: fallback.label,
-  };
-}
-
-function getCameraConstraints(viewName) {
-  const camera = getViewCamera(viewName);
-
-  return {
-    useCameraConstraints: true,
-    usePanConstraints: false,
-    useZoomConstraints: true,
-    usePitchConstraints: false,
-    useYawConstraints: false,
-    zoomIn: camera.zoomIn,
-    zoomOut: camera.zoomOut,
-    left: -Math.PI,
-    right: Math.PI,
-    up: Math.PI / 2,
-    down: -Math.PI / 2,
-  };
-}
-
-function setViewConstraintsEnabled(viewName, enabled) {
-  if (!sketchfabApi?.setCameraConstraints || !sketchfabApi?.setEnableCameraConstraints) return;
-
-  if (!enabled) {
-    sketchfabApi.setEnableCameraConstraints(false);
-    return;
-  }
-
-  sketchfabApi.setCameraConstraints(getCameraConstraints(viewName), (error) => {
-    if (error) return;
-    sketchfabApi.setEnableCameraConstraints(true, { preventCameraConstraintsFocus: true });
-  });
-}
-
-function getDistance(a, b) {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-}
-
-function toVector(value) {
-  if (!Array.isArray(value) || value.length < 3) return null;
-
-  const vector = value.slice(0, 3).map(Number);
-  return vector.every(Number.isFinite) ? vector : null;
-}
-
-function isTooFarZoomedOut(cameraState, viewName) {
-  const preset = getViewCamera(viewName);
-  const position = cameraState?.position;
-  const target = cameraState?.target;
-
-  if (!position || !target) return false;
-
-  const currentDistance = getDistance(position, target);
-
-  return currentDistance > preset.zoomOut * 1.04;
-}
-
-function moveToViewCamera(
-  viewName,
-  statusText = null,
-  duration = 0.45,
-  announce = true,
-) {
-  if (!sketchfabApi || !sketchfabReady || isMovingCamera) return;
-
-  const camera = getViewCamera(viewName);
-  isMovingCamera = true;
-  setViewConstraintsEnabled(viewName, false);
-  sketchfabApi.hideAnnotationTooltips?.();
-  sketchfabApi.unselectAnnotation?.();
-  sketchfabApi.setCameraLookAt(camera.position, camera.target, duration, (error) => {
-    isMovingCamera = false;
-    setViewConstraintsEnabled(viewName, true);
-    if (!error && announce) {
-      setStatus(`${MODEL.title}: ${statusText || `${camera.label} 시점으로 이동했습니다.`}`);
+function buildChoices(host, group, items, onPick) {
+  host.querySelectorAll("label").forEach((label) => label.remove());
+  items.forEach((item) => {
+    const label = document.createElement("label");
+    label.className = item.color ? "swatch" : "tab";
+    const input = Object.assign(document.createElement("input"), { type: "radio", name: group, value: item.id });
+    input.addEventListener("change", () => onPick(item.id));
+    label.append(input);
+    if (item.color) {
+      label.style.setProperty("--swatch", item.color);
+      label.title = item.label;
+      input.setAttribute("aria-label", item.label);
+    } else {
+      const text = document.createElement("span");
+      text.textContent = item.label;
+      label.append(text);
     }
+    host.append(label);
   });
 }
 
-function guardActiveViewZoom() {
-  if (!sketchfabApi || !sketchfabReady || isMovingCamera || autoSpin) return;
+function check(group, id) {
+  const input = app.querySelector(`input[name="${group}"][value="${id}"]`);
+  if (input) input.checked = true;
+}
 
-  sketchfabApi.getCameraLookAt((error, cameraState) => {
-    if (error || !isTooFarZoomedOut(cameraState, activeView)) return;
-    moveToViewCamera(activeView, null, 0.18, false);
+function say(text) {
+  if (lineEl.textContent !== text) lineEl.textContent = text;
+}
+
+// ---- 화면 상태
+
+function setSpin(on) {
+  stage.rig.spinOn = on;
+  stage.rig.quietUntil = 0;
+  spinButton.setAttribute("aria-pressed", String(on));
+  stage.wake();
+}
+
+function setDoors(open) {
+  stage.setDoors(open);
+  doorButton.setAttribute("aria-pressed", String(open));
+  doorButton.textContent = open ? "문 닫기" : "문 열기";
+}
+
+function describe() {
+  nameEl.textContent = spec.name;
+  creditEl.href = spec.credit.url;
+  creditEl.textContent = `모델 ${spec.credit.author}, CC BY 4.0`;
+  creditEl.title = `${spec.credit.title}. 색, 유리, 크기를 고쳐서 써요.`;
+  app.style.setProperty("--back-top", spec.backdrop[0]);
+  app.style.setProperty("--back-floor", spec.backdrop[1]);
+  doorButton.hidden = !spec.doorAngle;
+}
+
+function measure() {
+  const top = $(".top").getBoundingClientRect().bottom;
+  const panel = $(".panel").getBoundingClientRect();
+  stage.resize({ width: app.clientWidth, height: app.clientHeight, top, bottom: app.clientHeight - panel.top });
+}
+
+function applyView(options) {
+  app.dataset.view = view;
+  stage.setCabin(view === "interior");
+  stage.rig.setView(spec.views[view], options);
+  stage.wake();
+}
+
+async function fade(out) {
+  app.dataset.ready = String(!out);
+  if (out) await wait(calm.matches ? 0 : 200);
+}
+
+// 실내로 드나들 때만 화면을 잠깐 어둡게 넘기고, 나머지 시점은 카메라가 그대로 이어서 움직인다.
+async function pickView(next) {
+  if (next === view) return;
+  const cut = next === "interior" || view === "interior";
+  view = next;
+  check("view", next);
+  if (!stage.car || stage.car.spec !== spec) return;
+  if (!cut) return applyView();
+  const mine = ++turn;
+  await fade(true);
+  if (mine !== turn) return;
+  applyView({ snap: true });
+  fade(false);
+}
+
+async function pickCar(id, { first = false } = {}) {
+  const mine = ++turn;
+  spec = cars.find((car) => car.id === id);
+  check("car", id);
+  describe();
+  buildChoices($("#paints"), "paint", spec.paints, (paintId) => {
+    if (stage.car?.spec !== spec) return;
+    stage.paint(stage.car, spec.paints.find((paint) => paint.id === paintId));
   });
-}
+  check("paint", spec.paints[0].id);
 
-function stopAutoSpin() {
-  autoSpin = false;
-  if (spinTimer) {
-    clearInterval(spinTimer);
-    spinTimer = null;
-  }
-}
-
-function moveCamera(viewName) {
-  pendingView = viewName;
-  setActiveTab(viewName);
-  stopAutoSpin();
-  setRotationButtonState(false);
-
-  if (!sketchfabApi || !sketchfabReady) {
-    setStatus(`${MODEL.title}: 뷰어가 준비되면 선택한 시점으로 이동합니다.`);
-    return;
-  }
-
-  if (viewName !== "exterior" && !MODEL.detailCameras[viewName]) {
-    setStatus(`${MODEL.title}: ${viewName} annotation을 찾지 못해 이동하지 않았습니다.`);
-    return;
-  }
-
-  moveToViewCamera(viewName, null, 0.8);
-}
-
-function setAutoSpin(enabled) {
-  stopAutoSpin();
-  setRotationButtonState(enabled);
-
-  if (!enabled) return;
-
-  if (!sketchfabApi || !sketchfabReady) {
-    setStatus(`${MODEL.title}: 뷰어가 준비되면 자동 회전을 사용할 수 있습니다.`);
-    setRotationButtonState(false);
-    return;
-  }
-
-  autoSpin = true;
-  const base = getViewCamera("exterior");
-  const { position, target } = base;
-  const offset = [
-    position[0] - target[0],
-    position[1] - target[1],
-    position[2] - target[2],
-  ];
-  const radius = Math.hypot(offset[0], offset[1]) || 7;
-  const height = offset[2] || 2.3;
-
-  const spinOnce = () => {
-    if (!autoSpin) return;
-
-    spinAngle += Math.PI / 6;
-    sketchfabApi.setCameraLookAt(
-      [
-        target[0] + Math.cos(spinAngle) * radius,
-        target[1] + Math.sin(spinAngle) * radius,
-        target[2] + height,
-      ],
-      target,
-      2.2,
-    );
+  const late = setTimeout(() => mine === turn && say("불러오는 중이에요"), first ? 0 : 260);
+  const progress = (ratio) => {
+    if (mine === turn && stage.car?.spec !== spec) say(ratio < 1 ? `불러오는 중이에요 ${Math.round(ratio * 100)}%` : "거의 다 됐어요");
   };
 
-  sketchfabApi.hideAnnotationTooltips?.();
-  sketchfabApi.unselectAnnotation?.();
-  setStatus(`${MODEL.title}: 자동 회전을 시작했습니다.`);
-  spinOnce();
-  spinTimer = setInterval(spinOnce, 2300);
-}
-
-function loadAnnotations(api, onDone) {
-  if (!api.getAnnotationList) {
-    onDone();
-    return;
+  try {
+    const [car] = await Promise.all([stage.load(spec, first ? progress : undefined), first ? null : fade(true)]);
+    if (mine !== turn) return;
+    clearTimeout(late);
+    stage.show(car, { roll: view !== "interior" && !calm.matches });
+    check("paint", car.paintId);
+    setDoors(car.doorGoal === 1);
+    say(spec.line);
+    measure();
+    applyView({ snap: true });
+    fade(false);
+    performance.mark(`car:${id}`);
+    preload();
+  } catch (error) {
+    clearTimeout(late);
+    if (mine !== turn) return;
+    console.error(error);
+    lineEl.textContent = "모델을 불러오지 못했어요. ";
+    const retry = Object.assign(document.createElement("button"), { type: "button", className: "retry", textContent: "다시 불러오기" });
+    retry.addEventListener("click", () => pickCar(id, { first }));
+    lineEl.append(retry);
   }
-
-  api.getAnnotationList((error, annotations) => {
-    sketchfabAnnotations = error || !Array.isArray(annotations) ? [] : annotations;
-    onDone();
-  });
 }
 
-function initViewer() {
-  app.classList.add("is-embed-mode");
-  setModelDetails();
-  setRotationButtonState(false);
-  setStatus(`${MODEL.title}: 3D 뷰어를 준비하는 중입니다.`);
-
-  if (!window.Sketchfab) {
-    sketchfabFrame.src = MODEL.embed;
-    setStatus(`${MODEL.title}: 기본 임베드로 열렸습니다.`);
-    return;
+// 첫 차가 나온 뒤 한가할 때 다음 차를 하나씩 받아 둔다. 데이터 절약 모드에서는 고를 때만 받는다.
+let preloading = false;
+async function preload() {
+  if (preloading || navigator.connection?.saveData) return;
+  preloading = true;
+  for (const car of cars) {
+    await new Promise((resolve) => (window.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 2500 }) : setTimeout(resolve, 900)));
+    await stage.load(car).catch(() => {});
   }
-
-  const client = new window.Sketchfab("1.12.1", sketchfabFrame);
-  client.init(MODEL.uid, {
-    autostart: 1,
-    preload: 1,
-    ui_infos: 0,
-    ui_theme: "dark",
-    ui_watermark: 1,
-    success(api) {
-      sketchfabApi = api;
-      api.start();
-      api.addEventListener("viewerready", () => {
-        sketchfabReady = true;
-        api.setCameraEasing?.("easeOutCubic");
-        api.addEventListener("camerastop", () => {
-          clearTimeout(cameraGuardTimer);
-          cameraGuardTimer = setTimeout(guardActiveViewZoom, 140);
-        });
-        api.getCameraLookAt((cameraError, cameraState) => {
-          if (!cameraError && cameraState) {
-            sketchfabDefaultCamera = cameraState;
-          }
-
-          loadAnnotations(api, () => {
-            if (import.meta.env.DEV) {
-              window.showroomDebug = {
-                getAnnotations: () => sketchfabAnnotations,
-                getDefaultCamera: () => sketchfabDefaultCamera,
-                getCurrentCamera: () =>
-                  new Promise((resolve) => {
-                    sketchfabApi.getCameraLookAt((error, camera) => {
-                      resolve(error ? null : camera);
-                    });
-                  }),
-                forceCamera: (position, target) =>
-                  sketchfabApi.setCameraLookAt(position, target, 0.1),
-                guardActiveViewZoom,
-              };
-            }
-            moveCamera(pendingView);
-          });
-        });
-      });
-    },
-    error() {
-      sketchfabFrame.src = MODEL.embed;
-      setStatus(`${MODEL.title}: API 초기화가 실패해서 기본 임베드로 열었습니다.`);
-    },
-  });
 }
 
-viewTabs.forEach((button) => {
-  button.addEventListener("click", () => {
-    moveCamera(button.dataset.view);
+// ---- 손과 마우스, 키보드
+
+function bindPointer() {
+  const points = new Map();
+  let speed = { x: 0, y: 0, at: 0 };
+  let travel = 0;
+  let spread = 0;
+
+  const center = () => {
+    const list = [...points.values()];
+    return { x: list.reduce((sum, p) => sum + p.x, 0) / list.length, y: list.reduce((sum, p) => sum + p.y, 0) / list.length };
+  };
+  const gap = () => {
+    const [a, b] = [...points.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button) return;
+    canvas.setPointerCapture(event.pointerId);
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (points.size === 1) travel = 0;
+    if (points.size === 2) spread = gap();
+    speed = { x: 0, y: 0, at: event.timeStamp };
+    stage.rig.grab();
+    stage.wake();
   });
-});
 
-rotateButton.addEventListener("click", () => {
-  setAutoSpin(!autoSpin);
-});
-
-resetButton.addEventListener("click", () => {
-  moveCamera("exterior");
-});
-
-window.addEventListener("resize", () => {
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    if (activeView === "exterior" && sketchfabReady) {
-      moveCamera("exterior");
+  canvas.addEventListener("pointermove", (event) => {
+    if (!points.has(event.pointerId) || !stage.rig.view) return;
+    const before = center();
+    points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const after = center();
+    const dx = after.x - before.x;
+    const dy = after.y - before.y;
+    travel += Math.hypot(dx, dy);
+    stage.rig.drag(dx, dy);
+    const span = Math.max(1, event.timeStamp - speed.at);
+    const blend = Math.min(1, span / 40);
+    speed.x += ((dx / span) * 1000 - speed.x) * blend;
+    speed.y += ((dy / span) * 1000 - speed.y) * blend;
+    speed.at = event.timeStamp;
+    if (points.size === 2) {
+      const next = gap();
+      if (spread) stage.rig.scale(spread / next);
+      spread = next;
     }
-  }, 180);
-});
+    stage.wake();
+  });
 
-window.addEventListener("beforeunload", stopAutoSpin);
+  const end = (event) => {
+    if (!points.delete(event.pointerId)) return;
+    spread = 0;
+    if (points.size) return;
+    const still = event.timeStamp - speed.at > 70 || calm.matches;
+    stage.rig.release(still ? 0 : speed.x, still ? 0 : speed.y);
+    if (event.type === "pointerup" && travel < 6 && spec.doorAngle && stage.hitDoor(event.clientX, event.clientY)) {
+      setDoors(stage.car.doorGoal === 0);
+    }
+    stage.wake();
+  };
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
 
-initViewer();
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    if (!stage.rig.view) return;
+    const step = event.deltaMode ? event.deltaY * 16 : event.deltaY;
+    stage.rig.scale(Math.exp(Math.max(-60, Math.min(60, step)) * (event.ctrlKey ? 0.01 : 0.0022)));
+    stage.wake();
+  }, { passive: false });
+
+  canvas.addEventListener("keydown", (event) => {
+    const move = { ArrowLeft: [-420, 0], ArrowRight: [420, 0], ArrowUp: [0, -260], ArrowDown: [0, 260] }[event.key];
+    if (!stage.rig.view) return;
+    if (move) stage.rig.release(...move);
+    else if (event.key === "+" || event.key === "=") stage.rig.scale(0.86);
+    else if (event.key === "-") stage.rig.scale(1.16);
+    else return;
+    event.preventDefault();
+    stage.wake();
+  });
+}
+
+// ---- 시작
+
+function start() {
+  try {
+    stage = new Stage(canvas);
+  } catch (error) {
+    console.error(error);
+    nameEl.textContent = "3D를 켤 수 없어요";
+    say("이 브라우저에서 WebGL을 쓸 수 없어요.");
+    app.dataset.broken = "true";
+    return;
+  }
+
+  buildChoices($("#cars"), "car", cars.map(({ id, name }) => ({ id, label: name })), (id) => pickCar(id));
+  buildChoices($("#views"), "view", VIEWS, pickView);
+  check("view", view);
+  bindPointer();
+
+  spinButton.addEventListener("click", () => {
+    const on = !stage.rig.spinOn;
+    setSpin(on);
+    if (on) pickView("exterior");
+  });
+  doorButton.addEventListener("click", () => setDoors(stage.car?.doorGoal === 0));
+  canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
+  new ResizeObserver(() => stage.car && measure()).observe(app);
+
+  pickCar(spec.id, { first: true });
+  setSpin(!calm.matches);
+
+  if (import.meta.env.DEV) {
+    window.showroomDebug = {
+      stage,
+      getCurrentCamera: async () => ({ position: stage.camera.position.toArray(), target: [stage.rig.now.x, stage.rig.now.y, stage.rig.now.z] }),
+    };
+  }
+}
+
+start();

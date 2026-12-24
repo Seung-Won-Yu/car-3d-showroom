@@ -1,261 +1,182 @@
+@property --back-top { syntax: "<color>"; inherits: true; initial-value: #eceded; }
+@property --back-floor { syntax: "<color>"; inherits: true; initial-value: #c6cacc; }
+
 :root {
-  color-scheme: dark;
-  --bg: #151514;
-  --panel: rgba(24, 24, 22, 0.82);
-  --panel-strong: rgba(15, 15, 14, 0.9);
-  --text: #f4f1ea;
-  --muted: #bdb7aa;
-  --line: rgba(244, 241, 234, 0.18);
-  --accent: #f05a3b;
-  --accent-2: #4bb8a9;
-  --shadow: rgba(0, 0, 0, 0.32);
-  font-family:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    sans-serif;
+  --ink: #15181a;
+  --muted: #4c5255;
+  --edge: 20px;
+  --hit: 44px;
+  font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
-* {
-  box-sizing: border-box;
-}
+*, *::before, *::after { box-sizing: border-box; }
 
-[hidden] {
-  display: none !important;
-}
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 
-html,
-body,
+h1, h2, p, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+
+button, a, label { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+[hidden] { display: none !important; }
+
+/* 무대: 배경은 CSS가 그리고 캔버스는 차만 그린다 */
 #app {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
-}
-
-body {
-  background: var(--bg);
-  color: var(--text);
-}
-
-button,
-a {
-  font: inherit;
-}
-
-.embed-stage {
   position: fixed;
   inset: 0;
-  z-index: 1;
-  background: #0d0d0c;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(var(--back-top) 0%, var(--back-top) 34%, var(--back-floor) 74%, var(--back-floor) 100%);
+  transition: --back-top 700ms ease, --back-floor 700ms ease;
 }
 
-.embed-stage iframe {
+#stage {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  border: 0;
-  display: block;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+  transition: opacity 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
-.topbar {
-  position: fixed;
-  top: 20px;
-  left: 20px;
-  right: 20px;
-  z-index: 3;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+#stage:active { cursor: grabbing; }
+
+#app[data-ready="false"] #stage { opacity: 0; transition: opacity 180ms ease-in; }
+
+/* 글자와 버튼은 모두 같은 왼쪽·오른쪽 선에 선다 */
+.top, .panel {
+  position: relative;
+  padding-left: max(var(--edge), env(safe-area-inset-left));
+  padding-right: max(var(--edge), env(safe-area-inset-right));
   pointer-events: none;
 }
 
-.identity,
-.view-tabs,
-.model-panel,
-.status {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  box-shadow: 0 18px 60px var(--shadow);
-  backdrop-filter: blur(18px);
-}
+.panel :is(a, button, label) { pointer-events: auto; }
 
-.identity {
-  width: min(360px, calc(100vw - 40px));
-  padding: 16px 18px;
-  border-radius: 8px;
-}
+/* 뒤에 무엇이 오든 읽히도록 배경과 반대 밝기로 그린다 */
+.top { padding-top: max(16px, env(safe-area-inset-top)); color: #fff; mix-blend-mode: difference; }
 
-.eyebrow,
-.model-kicker {
-  display: block;
-  color: var(--accent-2);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0;
-  text-transform: uppercase;
-}
+h1 { font-size: 1rem; font-weight: 600; }
 
-h1,
-h2,
-p {
-  margin: 0;
-}
+.quiet { display: inline-block; font-size: 0.8125rem; color: var(--muted); text-decoration: none; padding-block: 8px; margin-bottom: -4px; }
+.quiet:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
 
-h1 {
-  margin-top: 6px;
-  font-size: clamp(1.5rem, 3vw, 2.6rem);
-  line-height: 1;
-  letter-spacing: 0;
-}
-
-h2 {
-  margin-top: 6px;
-  font-size: 1.05rem;
-  line-height: 1.25;
-  letter-spacing: 0;
-}
-
-.view-tabs {
+.panel {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
-  gap: 4px;
-  width: min(440px, calc(100vw - 40px));
-  padding: 5px;
-  border-radius: 8px;
-  pointer-events: auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 
-.view-tab,
-.control-button {
-  min-height: 40px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--text);
-  background: transparent;
-  cursor: pointer;
-}
+h2 { font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
 
-.view-tab:hover,
-.control-button:hover,
-.view-tab:focus-visible,
-.control-button:focus-visible,
-.source-link:focus-visible {
-  border-color: rgba(244, 241, 234, 0.4);
-  outline: none;
-}
+#car-line { min-height: 1.5em; margin-top: 4px; font-size: 0.9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.view-tab.is-active,
-.control-button {
-  background: var(--accent);
-  color: #160b08;
-  font-weight: 800;
-}
+.retry { padding: 0; border: 0; background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
-.model-panel {
-  position: fixed;
-  left: 20px;
-  bottom: 20px;
-  z-index: 3;
-  width: min(360px, calc(100vw - 40px));
-  padding: 18px;
-  border-radius: 8px;
-}
+/* 고른 것은 진한 글자와 밑줄 하나로만 표시한다 */
+.tabs, .tools { display: flex; align-items: center; gap: 22px; }
 
-.model-panel p:not(.model-kicker) {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 0.92rem;
-  line-height: 1.55;
-}
-
-.panel-actions {
-  display: grid;
-  grid-template-columns: 1fr 88px;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.control-button.ghost {
-  background: var(--panel-strong);
-  color: var(--text);
-  border-color: var(--line);
-}
-
-.source-link {
+.tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 34px;
-  margin-top: 12px;
-  color: var(--text);
-  text-decoration: none;
-  border-bottom: 1px solid rgba(244, 241, 234, 0.45);
-}
-
-.status {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 3;
-  max-width: min(420px, calc(100vw - 40px));
-  min-height: 42px;
-  padding: 11px 14px;
-  border-radius: 8px;
+  flex-shrink: 0;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.9375rem;
+  font-weight: 500;
   color: var(--muted);
-  font-size: 0.88rem;
-  line-height: 1.45;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 160ms ease;
 }
 
-@media (max-width: 760px) {
-  .topbar {
-    top: 12px;
-    left: 12px;
-    right: 12px;
-    flex-direction: column;
-  }
+.tab::before { content: ""; position: absolute; inset: 0 -11px; }
 
-  .identity,
-  .view-tabs {
-    width: 100%;
-  }
+.tab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9px;
+  height: 1.5px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
 
-  .identity {
-    padding: 12px 14px;
-  }
+.tab:has(input:checked), .tab[aria-pressed="true"] { color: var(--ink); }
+.tab:has(input:checked)::after, .tab[aria-pressed="true"]::after { transform: scaleX(1); }
 
-  h1 {
-    font-size: 1.5rem;
-  }
+.tab input, .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 
-  .view-tabs {
-    grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
-  }
+.paints { display: flex; align-items: center; gap: 0; margin-left: -10px; }
 
-  .view-tab {
-    min-height: 38px;
-    font-size: 0.88rem;
-  }
+.swatch { position: relative; display: grid; place-items: center; width: var(--hit); height: var(--hit); flex-shrink: 0; }
 
-  .model-panel {
-    left: 12px;
-    right: 12px;
-    bottom: 92px;
-    width: auto;
-    padding: 14px;
-  }
+.swatch::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.16);
+  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
 
-  .model-panel p:not(.model-kicker) {
-    display: none;
-  }
+.swatch::after { content: ""; position: absolute; width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--ink); opacity: 0; transition: opacity 160ms ease; }
+.swatch:has(input:checked)::after { opacity: 1; }
+.swatch:active::before { transform: scale(0.9); }
 
-  .panel-actions {
-    margin-top: 12px;
-  }
+:is(.tab:focus-visible, .tab:has(input:focus-visible), .swatch:has(input:focus-visible), .quiet:focus-visible, .retry:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 3px; }
+#stage:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 
-  .status {
-    right: 12px;
-    bottom: 12px;
-    left: 12px;
-    max-width: none;
-    min-height: 40px;
-    font-size: 0.82rem;
-  }
+@media (hover: hover) {
+  .tab:hover { color: var(--ink); }
+}
+
+/* 확대해서 차가 글자 뒤로 와도 읽히게 바닥색을 깔고, 실내에서는 어두운 색으로 바꾼다 */
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: -72px 0 0;
+  z-index: -1;
+  background: linear-gradient(transparent, var(--scrim) 58%);
+  opacity: 0.86;
+}
+.top, .panel { z-index: 1; }
+#app { --scrim: var(--back-floor); }
+#app[data-view="interior"] { --scrim: #0b0d0e; --ink: #f5f6f6; --muted: #c9ced0; }
+#app[data-view="interior"] .panel { color: var(--ink); }
+
+@media (min-width: 760px) {
+  :root { --edge: 40px; }
+  .top { padding-top: 32px; }
+  .info { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: baseline; }
+  h2 { grid-column: 1 / -1; }
+  .panel { grid-template-columns: minmax(0, 1fr) auto; column-gap: 48px; row-gap: 12px; padding-bottom: 24px; }
+  .info { align-self: end; }
+  .quiet { margin-bottom: 0; }
+  h2 { font-size: 2.5rem; }
+  #car-line { font-size: 1rem; }
+  .paints { align-self: end; justify-self: end; margin-left: 0; margin-right: -10px; }
+  .tools { justify-self: end; }
+  .tabs, .tools { gap: 28px; }
+  .tab::before { inset: 0 -14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; }
 }
