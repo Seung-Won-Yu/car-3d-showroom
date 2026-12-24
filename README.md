@@ -1,21 +1,23 @@
 # Car 3D Showroom
 
-브라우저에서 차 여덟 대를 돌려 보고, 문을 열고, 운전석에 앉아 직접 몰아 볼 수 있는 3D 쇼룸입니다. 일곱 대는 겉모습부터 실내까지 Blender 스크립트로 직접 모델링했고, 콘셉트카 한 대는 공개 모델을 고쳐 썼습니다.
+브라우저에서 실제 차 네 대를 돌려 보고, 문을 열고, 운전석에 앉아 직접 몰아 볼 수 있는 3D 쇼룸입니다. 공개된 정밀 모델을 받아 웹에서 끊기지 않게 고쳤고, 실내가 없던 현대 N 비전 74는 공개된 사진을 보고 실내를 새로 만들었습니다.
 
 **[Live Demo](https://seung-won-yu.github.io/car-3d-showroom/)** · **Vanilla JavaScript** · **Three.js** · **Blender** · **Vite**
 
-![스포츠카를 보여 주는 쇼룸 화면](docs/preview.png)
+![포르쉐 911 터보 S를 보여 주는 쇼룸 화면](docs/preview.png)
 
-![밤에 코스를 달리는 시승 화면](docs/drive.png)
+![현대 N 비전 74의 운전석](docs/cabin.png)
+
+![현대 N 비전 74로 밤에 코스를 달리는 시승 화면](docs/drive.png)
 
 ## 할 수 있는 일
 
-- 스포츠카, 슈퍼카, 대형 세단, 해치백, 쿠페, 세단, 핫로드, 콘셉트카를 바꿔 보고, 차마다 다섯 가지 색을 입힙니다.
+- 포르쉐 911 터보 S, 포드 팰컨 GT, 현대 N 비전 74, 혼다 e를 바꿔 보고, 차마다 다섯 가지 색을 입힙니다.
 - 외관, 실내, 휠 시점을 오갑니다. 움직이는 중에 다른 시점을 눌러도 바로 따라갑니다.
 - 차를 직접 누를 수 있습니다. 문은 열리고, 바퀴는 가까이 보이고, 전조등은 밤 조명을 켭니다.
 - 색을 바꾸면 앞에서 뒤로 칠해지듯 넘어갑니다.
 - 드래그로 돌리고, 휠이나 두 손가락으로 확대합니다. 실내에서는 드래그로 둘러봅니다.
-- 주소에 차, 색, 시점이 담깁니다. `#limo/white/interior`처럼 보내면 받은 사람도 같은 화면을 봅니다.
+- 주소에 차, 색, 시점이 담깁니다. `#n74/white/interior`처럼 보내면 받은 사람도 같은 화면을 봅니다.
 
 ## 달려 보기
 
@@ -28,7 +30,7 @@
 | 손브레이크(뒤가 미끄러짐) | 스페이스 | 없음 |
 | 운전석, 처음부터, 나가기 | C, R, Esc | 위쪽 버튼 |
 
-여덟 대는 모두 같은 힘과 접지력으로 달립니다. 실제 차의 성능을 흉내 낸 값이 아닙니다. 크기와 바퀴 간격만 차마다 다릅니다.
+네 대는 모두 같은 힘과 접지력으로 달립니다. 실제 차의 성능을 흉내 낸 값이 아닙니다. 크기와 바퀴 간격만 차마다 다릅니다.
 
 ## 성능
 
@@ -36,19 +38,28 @@
 
 | 항목 | 예전 | 지금 |
 | --- | --- | --- |
-| 첫 차까지 받는 용량 | 30.8 MB | 1.0 MB(공개 사이트) |
+| 첫 차까지 받는 용량 | 30.8 MB | 3.1 MB |
 | 자동 회전 속도 | 2.3초마다 0~41.6°/초로 요동 | 15.5°/초로 일정 |
 | 그리는 해상도(360×780, 3배 화면) | 541×1170 | 1080×2340 |
 | 회전·드래그·시점 전환·차 바꾸기 | 60fps(차 바꾸기 없음) | 60fps |
-| 고를 수 있는 차 | 1대 | 8대 |
+| 고를 수 있는 차 | 1대 | 4대 |
 
 - 고른 차만 먼저 받습니다. 바로 옆 차 두 대는 브라우저가 한가할 때 미리 받고, 나머지는 이름에 마우스를 올리거나 누를 때 받습니다.
 - 차를 조립하는 일은 화면을 한 장 그릴 때마다 조금씩 나눠 하고, 이미지와 모델의 압축은 다른 스레드에서 풉니다.
 - 움직임이 없으면 그리기를 멈춥니다. 시승 중에도 출발 전이면 쉽니다.
 - 시승의 물리는 화면 주사율과 상관없이 1초에 120번 계산합니다.
 - 느린 기기에서는 움직이는 동안만 해상도를 낮추고, 멈추면 원래 해상도로 다시 그립니다.
-- 조명은 이미지 파일 없이 코드로 만들고, 차의 그늘과 바닥 그림자는 미리 구워 둡니다.
+- 조명은 이미지 파일 없이 코드로 만들고, 차의 그늘은 꼭짓점에, 바닥 그림자는 작은 이미지에 미리 구워 둡니다.
 - 휴대폰에서 다른 앱에 다녀오느라 그래픽 메모리가 비워져도, 돌아오면 조명을 다시 만들어 보던 화면을 이어서 보여 줍니다.
+
+받은 모델은 웹에서 바로 쓰기에는 너무 무거웠습니다. 밖에서도 실내에서도 보이지 않는 면을 버리고, 남은 면은 모양이 달라 보이지 않는 만큼만 줄이고, 그림은 화면에 보이는 크기에 맞췄습니다.
+
+| 차 | 받은 파일 | 쇼룸 파일 |
+| --- | --- | --- |
+| 포르쉐 911 터보 S | 40.7 MB | 2.9 MB |
+| 포드 팰컨 GT | 88.1 MB | 4.0 MB |
+| 현대 N 비전 74 | 129.1 MB | 4.7 MB |
+| 혼다 e | 105.7 MB | 5.8 MB |
 
 ## 로컬 실행
 
@@ -63,26 +74,20 @@ npm run dev
 
 ## 차 고치고 추가하기
 
-직접 모델링한 차는 `tools/cars/`의 스크립트가 원본입니다. Blender 5.1 이상과 Metal을 지원하는 Mac이 필요합니다.
+차마다 `tools/cars/<이름>.py`에 원본을 어떻게 고치는지 적혀 있습니다. 문과 바퀴 나누기, 로고 지우기, 재질 정하기가 여기에 있고, N 비전 74의 실내는 `n74_cabin.py`가 만듭니다. Blender 5.1 이상과 Metal을 지원하는 Mac이 필요합니다.
 
-치수나 부품을 고친 뒤 아래 명령을 실행하면 모델링, 그늘 굽기, 압축을 거쳐 `public/cars/sedan/`의 파일이 바뀝니다.
-
-```bash
-tools/cars/build.sh sedan
-```
-
-굽기 전에 모양만 볼 때는 미리보기를 그립니다. 마지막 값은 스크립트 끝에 적어 둔 시점 이름이고, 쉼표로 여러 개를 적을 수 있습니다.
+받은 원본은 저장소에 넣지 않았습니다. 아래 모델 출처에서 glb 파일을 받은 뒤 명령을 실행하면 고치기, 그늘 굽기, 압축을 거쳐 `public/cars/falcon/`의 파일이 바뀝니다.
 
 ```bash
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/cars/sedan.py -- /tmp front,cabin
+tools/cars/adapt.sh falcon ~/Downloads/ford_falcon_gt_1973.glb
 ```
 
 새 차를 넣는 순서는 이렇습니다.
 
-1. `tools/cars/`에서 비슷한 차의 스크립트를 복사해 고칩니다. 부품은 오른쪽만 만들고 `car.pair()`로 좌우에 붙이며, 문에 달린 부품에는 `door=True`를 줍니다.
-2. `tools/cars/build.sh <이름>`으로 파일을 만듭니다.
-3. `src/cars.js`의 목록에 이름, 크기, 색, 시점을 적습니다. 목록 맨 앞의 차가 처음 뜹니다.
-4. `npm run dev`로 연 화면에서 그 차를 고르고, 회전을 끄고, 콘솔에서 `showroomDebug.side()`를 부릅니다. 내려받은 옆모습을 `public/cars/<이름>/side.webp`로 저장합니다. 차 고르는 줄에 쓰는 그림입니다.
+1. `tools/cars/`에서 비슷한 차의 스크립트를 복사해 고칩니다. 문이 차체와 한 덩어리면 `falcon.py`, 따로 떨어져 있으면 `n74.py`가 가깝습니다.
+2. `tools/cars/adapt.sh <이름> <원본.glb>`로 파일을 만듭니다.
+3. `src/cars.js`의 목록에 이름, 출처, 크기, 색, 시점을 적습니다. 목록 맨 앞의 차가 처음 뜹니다.
+4. `npm run dev`로 연 화면에서 그 차를 고르고 콘솔에서 `showroomDebug.side()`를 부릅니다. 내려받은 옆모습을 `public/cars/<이름>/side.webp`로 저장합니다. 차 고르는 줄에 쓰는 그림입니다.
 
 ## 프로젝트 구성
 
@@ -99,29 +104,27 @@ src/drive.js           시승 물리와 따라가는 카메라
 src/course.js          코스, 고깔, 타이어 자국
 src/motion.js          스프링 같은 움직임 계산
 src/debug.js           개발 서버에서만 쓰는 도구
-src/cars.js            차마다 다른 이름, 크기, 색, 시점
+src/cars.js            차마다 다른 이름, 출처, 크기, 색, 시점
 src/styles.css         글자와 버튼 배치
-public/cars/           압축한 모델, 그늘 이미지, 옆모습
-tools/cars/carkit.py   차체, 문, 바퀴, 좌석을 만드는 공용 도구
-tools/cars/bake.py     그늘과 바닥 그림자 굽기, 내보내기
-tools/cars/<이름>.py   차마다 다른 모델링 스크립트
+public/cars/           압축한 모델, 바닥 그림자, 옆모습
+tools/cars/adapt.sh    원본을 쇼룸 파일로 바꾸는 명령
+tools/cars/adapt.py    문·바퀴 나누기, 로고 지우기, 재질, 그늘 굽기
+tools/cars/slim.mjs    면과 그림 줄이기
+tools/cars/<이름>.py   차마다 다른 고치는 방법
+tools/cars/n74_cabin.py  N 비전 74의 실내
+tools/cars/carkit.py   실내 부품을 만드는 공용 도구
+tools/cars/bake.py     그늘과 바닥 그림자 굽기
 ```
 
 ## 모델 출처
 
-| 차 | 만든 사람 | 라이선스 |
+| 차 | 원본과 만든 사람 | 라이선스 |
 | --- | --- | --- |
-| 콘셉트카 | [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), Eric Chadwick | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| 스포츠카, 슈퍼카, 대형 세단, 해치백, 쿠페, 세단, 핫로드 | 이 저장소에서 직접 제작 | |
+| 포르쉐 911 터보 S | [Porsche 911 with interior](https://sketchfab.com/3d-models/porsche-911-with-interior-877b1bc1739f4a2bb65d62fd7ffd9f75), n.brizitskaya | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 포드 팰컨 GT | [Ford Falcon GT 1973](https://sketchfab.com/3d-models/ford-falcon-gt-1973-13d628c752db4ae0acb755e3ba927aa0), Tom Zimmermann | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 현대 N 비전 74 | [HYUNDAI CAR N74 (N Vision74)](https://sketchfab.com/3d-models/hyundai-car-n74-n-vision74-3666c797cf9c44089fbc5f791e65b033), MojoLeeDa | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| 혼다 e | [FREE // Honda E (Detailed Interior) 2021](https://sketchfab.com/3d-models/free-honda-e-detailed-interior-2021-814cf3f8cfd64594b1c4f96e873c3cef), Alex Murias | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-콘셉트카는 원본에서 로고를 지우고, 부품을 합치고, 색과 유리 재질과 크기를 바꾸고, 쓰지 않는 데이터를 빼서 압축했습니다.
+네 대 모두 원본에서 로고와 글자를 지우고, 문과 바퀴를 움직일 수 있게 나누고, 재질과 크기를 바꾸고, 면과 그림을 줄였습니다. 팰컨은 붙어 있던 문을 잘라 냈고, N 비전 74는 실내를 새로 만들어 넣었습니다.
 
-직접 만든 차 가운데 세 대는 실제 차의 공개된 치수와 사진을 보고 만들었습니다. 도면이나 다른 사람의 모델은 쓰지 않았고, 로고와 상표도 넣지 않았습니다. 세부는 실제 차와 다릅니다.
-
-| 차 | 참고한 차 |
-| --- | --- |
-| 스포츠카 | 포르쉐 911 터보(1970년대) |
-| 해치백 | 현대 포니 |
-| 대형 세단 | 현대 그랜저(7세대) |
-
-슈퍼카, 쿠페, 세단, 핫로드는 시대별 분위기만 참고한 새 디자인입니다. 이 프로젝트는 어떤 자동차 회사와도 관련이 없으며, 차 이름과 상표의 권리는 각 회사에 있습니다.
+이 프로젝트는 어떤 자동차 회사와도 관련이 없습니다. 차 이름과 상표의 권리는 각 회사에 있고, 세부는 실제 차와 다를 수 있습니다.
