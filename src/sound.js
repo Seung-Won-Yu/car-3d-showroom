@@ -1,9 +1,10 @@
 // 시승 소리: 녹음 파일 없이 코드로 만든다. 엔진, 전기 모터, 타이어, 바람, 고깔, 게이트.
-import { clamp, smooth } from "./motion.js";
+import { clamp, nextFrame, smooth } from "./motion.js";
 
 const STORE = "showroom:sound";
 const BASE = 3000; // 엔진 소리 한 토막을 만들 때의 회전수
 const CYCLES = 10; // 한 토막에 담는 엔진 사이클 수. 하나하나 조금씩 달라야 기계음처럼 들리지 않는다.
+const RATE = 44100; // 미리 만들어 두는 소리의 촘촘함. 장치와 달라도 브라우저가 맞춰 준다
 const LAG = 0.045; // 소리를 바꿀 때 걸리는 시간(초)
 
 function stored() {
@@ -24,12 +25,11 @@ function dice(seed) {
 }
 
 // 실린더가 터질 때마다 배기관이 울리는 소리를 이어 붙인다. fires: 한 사이클(두 바퀴) 안에서 터지는 때(0~1)와 세기
-function engineLoop(context, { fires, body, rasp }) {
-  const rate = context.sampleRate;
+function engineLoop({ fires, body, rasp }) {
+  const rate = RATE;
   const cycle = Math.round((rate * 120) / BASE);
   const length = cycle * CYCLES;
-  const buffer = context.createBuffer(1, length, rate);
-  const out = buffer.getChannelData(0);
+  const out = new Float32Array(length);
   const random = dice(911);
   // 한 번 터질 때의 울림은 모두 같아서 미리 하나만 만들어 두고 옮겨 적는다.
   const ring = Math.round(rate * 0.03);
@@ -51,14 +51,27 @@ function engineLoop(context, { fires, body, rasp }) {
   let peak = 0;
   for (let i = 0; i < length; i += 1) peak = Math.max(peak, Math.abs(out[i]));
   for (let i = 0; i < length; i += 1) out[i] /= peak;
-  return buffer;
+  return out;
 }
 
-function noiseLoop(context) {
-  const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
-  const out = buffer.getChannelData(0);
+function noiseLoop() {
+  const out = new Float32Array(RATE * 2);
   const random = dice(74);
   for (let i = 0; i < out.length; i += 1) out[i] = random() * 2 - 1;
+  return out;
+}
+
+// 한 번 만든 파형은 간직한다. 한가할 때 미리 만들어 두면 출발하는 순간에는 옮겨 담기만 한다.
+const waves = new Map();
+function wave(name) {
+  if (!waves.has(name)) waves.set(name, name === "noise" ? noiseLoop() : engineLoop(VOICES[name]));
+  return waves.get(name);
+}
+
+function bufferOf(context, name) {
+  const samples = wave(name);
+  const buffer = context.createBuffer(1, samples.length, RATE);
+  buffer.copyToChannel(samples, 0);
   return buffer;
 }
 
@@ -99,8 +112,13 @@ export class Sound {
 
   // 소리 장치를 처음 여는 데 0.2초쯤 걸려서 화면이 멈춘다. 장치 목록을 한 번 물어 두면 뒤에서 미리 열린다.
   // 권한을 묻지 않고, 받은 목록은 쓰지 않는다.
-  prepare() {
-    if (this.on && !this.context) return navigator.mediaDevices?.enumerateDevices?.().then(() => {}, () => {});
+  async prepare(voice) {
+    if (!this.on) return;
+    if (!this.context) navigator.mediaDevices?.enumerateDevices?.().catch(() => {});
+    for (const name of ["noise", voice]) {
+      await nextFrame();
+      if (name === "noise" || VOICES[name]) wave(name);
+    }
   }
 
   // 사람이 누른 순간에 불러야 브라우저가 소리를 허락한다.
@@ -153,7 +171,7 @@ export class Sound {
     this.wall = node("BiquadFilter", { type: "lowpass", frequency: 18000, Q: 0.4 });
     this.wall.connect(press);
 
-    this.noise = noiseLoop(context);
+    this.noise = bufferOf(context, "noise");
     const hush = (filter, values) => {
       const source = node("BufferSource", { buffer: this.noise, loop: true });
       const shape = node("BiquadFilter", { type: filter, ...values });
@@ -171,13 +189,14 @@ export class Sound {
 
   tune(voice) {
     this.engine?.stop();
-    this.engine = VOICES[voice] ? this.makeEngine(VOICES[voice]) : this.makeMotor(MOTORS[voice]);
+    this.engine = VOICES[voice] ? this.makeEngine(voice) : this.makeMotor(MOTORS[voice]);
     this.tuned = voice;
   }
 
-  makeEngine(voice) {
+  makeEngine(name) {
     const { context, node } = this;
-    const source = node("BufferSource", { buffer: engineLoop(context, voice), loop: true });
+    const voice = VOICES[name];
+    const source = node("BufferSource", { buffer: bufferOf(context, name), loop: true });
     const tone = node("BiquadFilter", { type: "lowpass", frequency: voice.low, Q: 0.7 });
     const level = node("Gain", { gain: 0 });
     const curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh(((i - 256) / 256) * 2.2));

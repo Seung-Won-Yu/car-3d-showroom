@@ -76,7 +76,7 @@ export class Cockpit {
   // 한가할 때 미리 해 두는 준비
   async prepare() {
     await this.drive.prepare();
-    this.sound.prepare();
+    await this.sound.prepare(this.stage.car.spec.engine.voice);
   }
 
   start(cockpit) {

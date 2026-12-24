@@ -39,3 +39,19 @@ export function sway(state, key, goal, omega, damping, dt) {
   }
   rest(state, key, goal);
 }
+
+// 다음 장면을 그린 뒤에 이어서 한다. 무거운 일을 나눠 하면 그동안에도 보고 있는 화면이 끊기지 않는다.
+export const nextFrame = () => new Promise((resolve) => {
+  const timer = setTimeout(resolve, 100); // 숨은 탭에서는 그리기 신호가 오지 않는다
+  requestAnimationFrame(() => setTimeout(() => (clearTimeout(timer), resolve())));
+});
+
+// 몇 밀리초 일하고 나면 다음 장면까지 쉬게 해 준다. 일하는 중간중간에 부른다.
+export function paced(most = 4) {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < most) return;
+    await nextFrame();
+    since = performance.now();
+  };
+}
