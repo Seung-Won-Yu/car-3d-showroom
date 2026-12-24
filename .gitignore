@@ -3,7 +3,4 @@ dist/
 .DS_Store
 .env
 .env.*
-.playwright-cli/
-output/
-public/models/
 __pycache__/
