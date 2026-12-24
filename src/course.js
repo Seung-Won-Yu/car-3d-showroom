@@ -21,7 +21,7 @@ import {
 import { clamp, ease, smooth } from "./motion.js";
 
 const DEG = Math.PI / 180;
-const HALF = 3.6; // 길 너비의 절반(m)
+export const HALF = 3.6; // 길 너비의 절반(m)
 const GATES = 8;
 const CONE = { high: 0.52, wide: 0.17 };
 
@@ -46,6 +46,9 @@ function trace() {
   }
   return { line, length: along };
 }
+
+const { line: LINE, length: LENGTH } = trace();
+export { LINE };
 
 // 전조등이 바닥의 한 점을 얼마나 비추는지. car는 (x, z, sin 방향, cos 방향)
 const BEAM = `
@@ -87,15 +90,31 @@ const ROAD_FRAGMENT = `
 export class Course {
   constructor() {
     this.root = new Group();
-    const { line, length } = trace();
-    this.line = line;
-    this.length = length;
+    this.line = LINE;
+    this.length = LENGTH;
     this.level = 0;
     this.beat = 0;
     this.road = this.makeRoad();
-    this.gates = Array.from({ length: GATES }, (_, i) => this.at((length * i) / GATES));
+    this.gates = Array.from({ length: GATES }, (_, i) => this.at((LENGTH * i) / GATES));
     this.makeCones();
     this.makeMarks();
+  }
+
+  // 가장 가까운 길 위의 점과 거기까지의 거리
+  nearest(x, z) {
+    let best = null;
+    let near = Infinity;
+    for (const point of this.line) {
+      const away = (point.x - x) ** 2 + (point.z - z) ** 2;
+      if (away < near) [best, near] = [point, away];
+    }
+    return { point: best, away: Math.sqrt(near) };
+  }
+
+  // 게이트에서 길을 따라 얼마나 더 갔는지. 아직 못 갔으면 -
+  beyond(gate, along) {
+    const gap = along - this.gates[gate].along;
+    return gap - this.length * Math.round(gap / this.length);
   }
 
   at(along) {
@@ -327,15 +346,12 @@ export class Course {
     this.road.goal.value = this.gates[gate].along;
   }
 
-  // 게이트를 지났으면 "pass", 옆으로 비켜 갔으면 "miss"
+  // 게이트 사이로 지났는지
   crossing(gate, from, to) {
     const { x, z, heading } = this.gates[gate];
     const sin = Math.sin(heading), cos = Math.cos(heading);
     const before = (from.x - x) * sin + (from.z - z) * cos;
     const after = (to.x - x) * sin + (to.z - z) * cos;
-    if (before >= 0 || after < 0) return null;
-    const side = Math.abs((to.x - x) * cos - (to.z - z) * sin);
-    if (side <= HALF + 0.9) return "pass";
-    return side < 14 ? "miss" : null;
+    return before < 0 && after >= 0 && Math.abs((to.x - x) * cos - (to.z - z) * sin) <= HALF + 0.9;
   }
 }

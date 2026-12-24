@@ -3,6 +3,7 @@ import { ImageBitmapLoader, LinearMipmapLinearFilter, NeutralToneMapping, Perspe
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { Car } from "./car.js";
+import { parked } from "./gauges.js";
 import { moving, smooth, spring } from "./motion.js";
 import { Rig } from "./rig.js";
 import { Studio } from "./studio.js";
@@ -153,10 +154,15 @@ export class Stage {
   // ---- 그리기
 
   resize(frame) {
+    const { width, height } = this.rig.frame;
+    const full = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
     this.rig.setFrame(frame);
-    this.full = Math.min(window.devicePixelRatio || 1, MAX_RATIO);
-    this.motionRatio = this.motionRatio ? Math.min(this.motionRatio, this.full) : this.full;
-    this.ratio = 0;
+    // 아래 판의 높이만 달라졌으면 그림판은 다시 만들지 않는다.
+    if (width !== frame.width || height !== frame.height || full !== this.full) {
+      this.full = full;
+      this.motionRatio = this.motionRatio ? Math.min(this.motionRatio, full) : full;
+      this.ratio = 0;
+    }
     this.wake();
   }
 
@@ -210,9 +216,11 @@ export class Stage {
       alive = true;
     }
     if (alive) this.light();
+    alive = this.car.gauges.show(this.pilot.dash ?? parked(), { seated: this.inside, now }) || alive;
 
     this.useRatio(alive ? this.motionRatio : this.full);
     this.renderer.render(this.scene, this.camera);
+    this.onDraw?.();
 
     if (alive) requestAnimationFrame(this.tick);
     else this.running = false;

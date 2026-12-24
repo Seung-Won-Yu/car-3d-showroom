@@ -1,17 +1,19 @@
 // 시승: 차를 움직이는 물리, 따라가는 카메라, 한 바퀴 기록.
 import { Quaternion, Vector3 } from "three";
-import { Course } from "./course.js";
+import { Course, HALF } from "./course.js";
+import { Engine } from "./engine.js";
+import { Ghost, Trail } from "./ghost.js";
 import { clamp, ease, mix, smooth, spring, wrap } from "./motion.js";
 import { aim } from "./rig.js";
 
 const STEP = 1 / 120; // 물리는 화면 주사율과 상관없이 늘 같은 간격으로 계산한다
-const GRIP = 11.5; // 타이어가 버티는 옆 가속도(m/s²)
-const PULL = 7.4; // 출발할 때 가속도
-const STOP = 12; // 멈출 때 감속도
-const TOP = 30; // 앞으로 낼 수 있는 속도(m/s)
-const BACK = 5;
+const BACK = 5; // 후진할 때 낼 수 있는 속도(m/s)
 const LOCK = 0.58; // 앞바퀴가 꺾이는 최대 각도
-const PENALTY = 1; // 고깔 하나에 더하는 시간(초)
+const CONE = 1; // 고깔 하나에 더하는 시간(초)
+const MISSED = 3; // 지나친 게이트 하나에 더하는 시간. 질러가는 것보다 늘 손해다
+const OFF = HALF + 0.7; // 길 가운데에서 이만큼 벗어나면 길 밖이다(m)
+const LOST = 32; // 이만큼 멀어지면 길로 데려온다
+const ROUGH = { pace: 9, drag: 1.3, grip: 0.62 }; // 길 밖: 이 속도까지는 갈 수 있고, 그 위로는 속도가 빠르게 준다
 
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
@@ -24,20 +26,27 @@ export class Drive {
     this.calm = calm;
     this.onEvent = onEvent;
     this.course = new Course();
+    this.ghost = new Ghost();
+    this.course.root.add(this.ghost.root);
+    this.best = null; // 이 차의 최고 기록 { time, splits, path }. 유령차가 path를 따라 달린다
     this.input = { steer: 0, gas: 0, brake: 0, hand: 0 };
     this.cockpit = false;
     this.brake = 0;
   }
 
-  // 처음 출발하는 순간 끊기지 않도록 한가할 때 코스의 셰이더를 만들어 둔다.
-  prepare() {
+  // 처음 출발하는 순간 끊기지 않도록 한가할 때 코스의 셰이더와 유령차 모양을 만들어 둔다.
+  async prepare() {
     this.ready ??= this.stage.prepare(this.course.root);
-    return this.ready;
+    await this.ready;
+    await this.ghost.shape(this.stage.car);
   }
 
   start({ cockpit = false } = {}) {
     const { stage, course } = this;
     this.car = stage.car;
+    this.feel = this.car.spec.drive;
+    this.engine = new Engine(this.car.spec.engine);
+    this.ghost.wear(this.car);
     this.cockpit = cockpit;
     course.level = this.calm.matches ? 1 : 0;
     this.car.dry();
@@ -63,21 +72,44 @@ export class Drive {
 
   // 출발선에 다시 선다.
   reset() {
-    this.body = { x: 0, z: 0, heading: 0, ahead: 0, across: 0, spin: 0, steer: 0, rolled: 0 };
+    this.stand(this.course.gates[0]);
+    this.course.resetMarks();
+    this.beginLap(false);
+  }
+
+  // 길 위의 한 자리에 멈춰 세운다.
+  stand({ x, z, heading }) {
+    this.body = { x, z, heading, ahead: 0, across: 0, spin: 0, steer: 0, rolled: 0 };
     this.push = { along: 0, across: 0 };
     this.slide = 0;
     this.shake = 0;
     this.left = 0;
-    this.lookAz = Math.PI;
-    this.course.resetMarks();
+    this.off = false;
+    this.back = null; // 길 밖에 있을 때 길 쪽 방향
+    this.lost = 0;
+    this.lookAz = heading + Math.PI;
+    this.engine.rest();
+    this.course.lift(0);
+    this.course.lift(1);
     this.car.park();
-    this.beginLap(false);
+  }
+
+  // 길을 잃었을 때: 마지막으로 지난 게이트에서 이어서 달린다. 시간은 그대로 흐른다.
+  rescue() {
+    const { course, now } = this;
+    this.stand(course.gates[(this.gate + course.gates.length - 1) % course.gates.length]);
+    now.az = this.lookAz;
+    this.vel.az = 0;
+    this.from.x = this.from.z = 0;
+    this.stage.wake();
   }
 
   beginLap(rolling) {
     this.time = 0;
     this.hits = 0;
+    this.missed = 0;
     this.splits = [];
+    this.trail = new Trail();
     this.running = rolling;
     this.gate = 1;
     this.course.resetCones();
@@ -93,33 +125,48 @@ export class Drive {
     return Math.hypot(this.body.ahead, this.body.across);
   }
 
+  // 계기판에 보여 줄 값
+  get dash() {
+    const { engine, body, course } = this;
+    const speed = Math.round(this.speed * 3.6);
+    const still = !this.running && speed === 0;
+    const gear = still ? "P" : body.ahead < -0.2 ? "R" : engine.electric ? "D" : String(engine.gear + 1);
+    return { speed, rpm: engine.rpm, gear, load: engine.load, lap: this.running ? this.total : null, best: this.best?.time, clock: "0.0", spot: body, passed: `${this.splits.length}/${course.gates.length}` };
+  }
+
   // ---- 차
 
   move(dt) {
-    const { body, input, car } = this;
+    const { body, input, car, feel } = this;
+    const { pull, stop, top, loose, quick } = feel;
+    const grip = feel.grip * (this.off ? ROUGH.grip : 1);
     const { front, rear } = car.axles;
     const base = front - rear;
     const v = body.ahead;
     const fast = Math.abs(v);
 
     // 빠를수록 바퀴를 덜 꺾어서, 화살표를 끝까지 눌러도 도는 만큼만 돈다.
-    const most = Math.min(LOCK, Math.atan((base * GRIP * 1.25) / Math.max(1, v * v)));
-    body.steer = toward(body.steer, input.steer * most, dt * (Math.abs(input.steer) > 0.02 ? 2.6 : 4.2));
+    const most = Math.min(LOCK, Math.atan((base * feel.grip * 1.25) / Math.max(1, v * v)));
+    body.steer = toward(body.steer, input.steer * most, dt * (Math.abs(input.steer) > 0.02 ? quick : 4.2));
 
     let along = 0;
-    if (input.gas && v > -0.2) along += PULL * input.gas * (1 - (Math.max(0, v) / TOP) ** 1.6);
-    else if (input.gas) along += STOP * input.gas;
+    // 기어를 바꾸는 순간에는 힘이 잠깐 빠진다.
+    if (input.gas && v > -0.2) along += pull * input.gas * (1 - (Math.max(0, v) / top) ** 1.6) * (this.engine.shifting ? 0.35 : 1);
+    else if (input.gas) along += stop * input.gas;
     if (input.brake) {
-      if (v > 0.3) along -= STOP * input.brake;
-      else along -= PULL * 0.5 * input.brake * (1 - clamp(-v / BACK, 0, 1));
+      if (v > 0.3) along -= stop * input.brake;
+      else along -= 3.7 * input.brake * (1 - clamp(-v / BACK, 0, 1));
     }
+    if (this.off && fast > ROUGH.pace) along -= Math.sign(v) * (fast - ROUGH.pace) * ROUGH.drag;
     if (input.hand) along -= Math.sign(v) * Math.min(6.5, fast / dt);
     along -= Math.sign(v) * Math.min(0.5 + fast * 0.035, fast / dt);
 
-    // 앞바퀴가 이끄는 만큼 돌되, 타이어가 버티는 힘까지만. 손브레이크를 당기면 뒤가 흐른다.
-    const hold = GRIP * (input.hand ? 0.5 : 1);
+    // 앞바퀴가 이끄는 만큼 돌되, 타이어가 버티는 힘까지만. 손브레이크를 당기면 뒤가 흐르고,
+    // 뒤가 가벼운 차는 돌면서 세게 밟아도 흐른다.
+    const spill = loose * input.gas * smooth(fast, 4, 9) * Math.min(1, Math.abs(body.steer) / most);
+    const hold = grip * (input.hand ? 0.5 : 1 - spill);
     const wish = (v * Math.tan(body.steer)) / base;
-    const limit = (GRIP * (input.hand ? 1.55 : 1.12)) / Math.max(2, fast);
+    const limit = (grip * (input.hand ? 1.55 : 1.12)) / Math.max(2, fast);
     body.spin += (clamp(wish, -limit, limit) - body.spin) * ease(input.hand ? 6 : 11, dt);
     const need = body.spin * v + (body.spin * -rear - body.across) * 12;
     const across = clamp(need, -hold, hold);
@@ -139,6 +186,7 @@ export class Drive {
     body.rolled += body.ahead * dt * (input.hand ? 0.1 : 1);
     this.push.along += (along - this.push.along) * ease(14, dt);
     this.push.across += (across - this.push.across) * ease(14, dt);
+    this.revving = this.engine.step(dt, body.ahead < -0.2 ? { ahead: body.ahead, gas: input.brake } : { ahead: body.ahead, gas: input.gas });
   }
 
   place(dt) {
@@ -148,11 +196,11 @@ export class Drive {
     car.now.steer = body.steer;
     car.turnWheels(body.rolled);
     const still = this.calm.matches ? 0 : 1;
-    car.lean(this.push.along * still, this.push.across * still, dt, 1.15);
+    car.lean(this.push.along * still, this.push.across * still, dt, this.feel.soft * 1.15);
     car.stepDoors(dt, this.calm.matches);
 
     const locked = this.input.hand && this.speed > 2 ? 0.6 : 0;
-    const strength = Math.max(this.slide, locked) * 0.5;
+    const strength = this.off ? 0 : Math.max(this.slide, locked) * 0.5;
     const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
     [1, -1].forEach((side, which) => {
       if (strength < 0.08 || this.speed < 2) return this.course.lift(which);
@@ -165,8 +213,10 @@ export class Drive {
 
   judge(before, dt) {
     const { course, body, car } = this;
-    if (this.running) this.time += dt;
-    const from = { x: before.x, z: before.z };
+    if (this.running) {
+      this.time += dt;
+      this.trail.note(this.time, body);
+    }
 
     const hits = course.strike({ ...body, vx: this.vx, vz: this.vz, size: car.spec.size });
     if (hits) {
@@ -176,23 +226,52 @@ export class Drive {
       this.onEvent("hit");
     }
 
-    const result = course.crossing(this.gate, from, body);
-    if (result === "miss") this.onEvent("miss");
-    if (result !== "pass") return;
+    if (!course.crossing(this.gate, before, body)) return;
     course.beat = 1;
+    this.passGate();
+  }
+
+  passGate(missed = false) {
+    const { course } = this;
     this.splits.push(this.total);
     if (this.gate === 0) {
-      this.onEvent("finish", { time: this.total, hits: this.hits, splits: this.splits });
+      this.onEvent("finish", { time: this.total, hits: this.hits, missed: this.missed, splits: this.splits, path: this.trail.path });
       this.beginLap(true);
       return;
     }
     this.gate = (this.gate + 1) % course.gates.length;
     course.aimAt(this.gate);
-    this.onEvent("gate");
+    if (!missed) this.onEvent("gate");
+  }
+
+  // 길 위에 있는지 살핀다. 게이트를 지나쳤으면 시간을 더하고 다음 게이트로 넘어가서, 되돌아갈 일이 없다.
+  watch(dt) {
+    const { course, body } = this;
+    const { point, away } = course.nearest(body.x, body.z);
+    const off = away > OFF;
+    this.back = off ? Math.atan2(point.x - body.x, point.z - body.z) : null;
+    if (off !== this.off) {
+      this.off = off;
+      this.onEvent(off ? "off" : "on");
+    }
+    this.lost = Math.max(0, this.lost - dt);
+    if (away > LOST && !this.lost) {
+      this.lost = 1.5; // 데려오지 못했으면 조금 뒤에 다시 알린다
+      this.onEvent("lost");
+    }
+    if (off || body.ahead <= 0 || Math.cos(body.heading - point.heading) < 0) return;
+    let skipped = 0;
+    for (let past = course.beyond(this.gate, point.along); past > 6 && past < course.length / 2; past = course.beyond(this.gate, point.along)) {
+      skipped += 1;
+      this.missed += 1;
+      this.passGate(true);
+      if (this.gate === 1) break; // 한 바퀴가 끝났다
+    }
+    if (skipped) this.onEvent("miss", skipped);
   }
 
   get total() {
-    return this.time + this.hits * PENALTY;
+    return this.time + this.hits * CONE + this.missed * MISSED;
   }
 
   // ---- 매 프레임. 서 있고 움직이는 것이 없으면 false
@@ -200,7 +279,8 @@ export class Drive {
   step(dt) {
     const { body, input, course, stage } = this;
     const pressed = Boolean(input.gas || input.brake || input.hand || input.steer);
-    if (!this.running && input.gas) this.running = true;
+    // 뒤로 물러나도 시계는 간다.
+    if (!this.running && (input.gas || this.speed > 0.3)) this.running = true;
     this.left += dt;
     while (this.left >= STEP) {
       const before = { x: body.x, z: body.z };
@@ -208,13 +288,16 @@ export class Drive {
       this.judge(before, STEP);
       this.left -= STEP;
     }
+    this.watch(dt);
     this.place(dt);
     this.brake += ((body.ahead > 0.2 && (input.brake || input.hand) ? 1 : 0) - this.brake) * ease(24, dt);
-    const floor = course.step(dt, { ...body, dark: smooth(stage.now.dark, 0.3, 1) });
+    const dark = smooth(stage.now.dark, 0.3, 1);
+    const floor = course.step(dt, { ...body, dark });
+    this.ghost.follow(this.best?.path, this.running ? this.time : 0, body, dark);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     const looking = this.cockpit ? this.sit(dt) : this.follow(dt);
     this.onEvent("frame");
-    return pressed || this.running || this.speed > 0.01 || floor || looking || this.shake > 0 || this.brake > 0.01;
+    return pressed || this.running || this.revving || this.speed > 0.01 || floor || looking || this.shake > 0 || this.brake > 0.01;
   }
 
   // ---- 카메라

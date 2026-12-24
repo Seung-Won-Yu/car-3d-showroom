@@ -15,12 +15,15 @@ import {
   Vector3,
   Matrix4,
 } from "three";
+import { Gauges } from "./gauges.js";
 import { clamp, moving, spring, sway } from "./motion.js";
 import { flare, floorLight } from "./studio.js";
 
 const CLEAR = /^(glass|lens)/;
 const PAINT = /^paint(_mask)?$/; // 고른 색으로 칠하는 재질. paint2는 그대로 둔다
 const PAINTED = -1e4; // 색이 다 칠해진 상태
+const SHELL = /^(paint|glass|gloss|tyre|rim|wheel|running_gear|light_)/; // 겉모습을 이루는 재질. 유령차를 만들 때 쓴다
+const GEARING = 4.5; // 앞바퀴가 1도 꺾일 때 핸들이 도는 각도
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 const turn = new Quaternion();
@@ -133,6 +136,8 @@ export class Car {
 
     const materials = new Map();
     const lamps = [];
+    this.screens = [];
+    this.needles = [];
     model.updateMatrixWorld(true);
     splitReverseLamps(model);
     model.traverse((node) => {
@@ -144,10 +149,17 @@ export class Car {
       node.material = materials.get(key);
       if (CLEAR.test(source.name)) node.renderOrder = 2;
       if (/^light_(head|tail)$/.test(source.name)) lamps.push(node);
+      if (/^screen_(?!ui|dim)/.test(source.name)) this.screens.push(node);
     });
     this.materials = [...materials.values()];
     this.measureLamps(lamps);
     this.sortParts(model);
+    this.root.updateMatrixWorld(true);
+    // 문이 닫혀 있고 바퀴가 바로 선 지금의 자리를 적어 둔다.
+    this.shell = [];
+    this.root.traverse((node) => node.isMesh && SHELL.test(node.material.name) && this.shell.push({ geometry: node.geometry, matrix: node.matrixWorld.clone() }));
+    this.gauges = new Gauges(spec.id, { screens: this.screens, needles: this.needles }, this.chassis);
+    this.materials.push(...this.gauges.materials);
     this.root.add(this.shadow(floor));
     this.paint(spec.paints[0], { instant: true });
     this.setLights(0);
@@ -259,6 +271,8 @@ export class Car {
           const box = new Box3().setFromObject(node).translate(node.position.clone().negate());
           this.parts.push({ kind: "door", node, box, seen: (eye) => eye.x * side > 0.4 });
         }
+        if (kind === "steer") this.handle = { node, rest: node.quaternion.clone(), axis: new Vector3(...node.userData.axis) };
+        if (kind === "needle") this.needles.push(node);
         this.chassis.add(node);
       }
     }
@@ -426,6 +440,8 @@ export class Car {
       node.quaternion.copy(rest).multiply(turn.setFromAxisAngle(X, rolled / radius));
       if (front) node.quaternion.premultiply(turn.setFromAxisAngle(Y, this.now.steer));
     }
+    const { node, rest, axis } = this.handle;
+    node.quaternion.copy(rest).premultiply(turn.setFromAxisAngle(axis, this.now.steer * GEARING));
   }
 
   turnDoors() {

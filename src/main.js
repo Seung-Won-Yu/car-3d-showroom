@@ -2,6 +2,7 @@ import "./styles.css";
 import { cars } from "./cars.js";
 import { Cockpit } from "./cockpit.js";
 import { bindPointer } from "./pointer.js";
+import { Spots } from "./spots.js";
 import { Stage } from "./stage.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -23,6 +24,8 @@ const VIEWS = [
 
 let stage;
 let cockpit;
+let spots;
+let closeUp = null; // 가까이 보고 있는 특징: { undo } 돌아갈 때 되돌릴 일
 let spec = cars[0];
 let view = "exterior";
 let turn = 0; // 화면을 바꿀 때마다 1씩 늘린다. 기다리는 사이 다른 것을 고르면 먼저 것은 그만둔다.
@@ -131,6 +134,8 @@ function measure() {
 
 function applyView(options) {
   app.dataset.view = view;
+  app.dataset.near = "false";
+  measure();
   stage.setCabin(view === "interior");
   stage.rig.setView(spec.views[view], options);
   stage.wake();
@@ -149,7 +154,8 @@ async function cut(change) {
 
 // 실내로 드나들 때만 화면을 넘기고, 나머지 시점은 카메라가 그대로 이어서 움직인다.
 function pickView(next) {
-  if (next === view) return;
+  if (next === view && !closeUp) return;
+  endCloseUp();
   const jump = next === "interior" || view === "interior";
   view = next;
   check("view", next);
@@ -160,6 +166,7 @@ function pickView(next) {
 
 async function pickCar(id, { first = false, paint } = {}) {
   const mine = ++turn;
+  if (ready()) endCloseUp();
   spec = cars.find((car) => car.id === id);
   alignCar(check("car", id).parentElement, !first);
   describe();
@@ -178,10 +185,10 @@ async function pickCar(id, { first = false, paint } = {}) {
     clearTimeout(late);
     if (paint) car.paint(paint, { instant: true });
     stage.show(car, { roll: view === "exterior" && !calm.matches });
+    spots.wear(car);
     check("paint", car.paintId);
     setDoors(car.open);
     say(spec.line);
-    measure();
     applyView({ snap: true });
     app.dataset.ready = "true";
     performance.mark(`car:${id}`);
@@ -206,7 +213,7 @@ const saving = () => navigator.connection?.saveData;
 async function preload() {
   const mine = turn;
   await idle();
-  await cockpit.drive.prepare();
+  await cockpit.prepare();
   if (saving()) return;
   const at = cars.indexOf(spec);
   for (const car of [cars[at + 1], cars[at - 1]].filter(Boolean)) {
@@ -231,17 +238,48 @@ function bindCars() {
   new ResizeObserver(edges).observe(row);
 }
 
-// ---- 차를 직접 누르기: 문은 열고, 바퀴는 다가가고, 전조등은 켠다
+// ---- 특징을 가까이 보기
+
+function showSpot(spot) {
+  if (!ready() || cockpit.on) return;
+  endCloseUp();
+  // 특징을 보여 주려고 연 문과 끈 불은 돌아갈 때 되돌린다. 색은 마음에 들면 그대로 쓰라고 둔다.
+  const undo = [];
+  if (spot.act === "doors" && !stage.car.open) undo.push(() => setDoors(false)), setDoors(true);
+  else if (spot.act === "dark" && !stage.dark) undo.push(() => setDark(false)), setDark(true);
+  else if (spec.paints.some(({ id }) => id === spot.act)) check("paint", spot.act), pickPaint(spot.act);
+  closeUp = { undo };
+  spots.mark(spot);
+  app.dataset.near = "true";
+  stage.rig.setView({ ...spot.see, target: spot.at });
+  say(spot.text);
+  measure();
+}
+
+function endCloseUp() {
+  if (!closeUp) return;
+  for (const back of closeUp.undo) back();
+  closeUp = null;
+  spots.mark(null);
+  say(spec.line);
+}
+
+// ---- 차를 직접 누르기: 특징은 가까이 보여 주고, 문은 열고, 바퀴는 다가가고, 전조등은 켠다
 
 function tap(x, y) {
+  const spot = view === "exterior" && spots.at(x, y);
+  if (spot) return showSpot(spot);
   const part = stage.pick(x, y);
+  if (!part && closeUp) pickView("exterior");
   if (part === "door") setDoors(!stage.car.open);
   if (part === "lamp") setDark(!stage.dark);
   if (part === "wheel") pickView(view === "wheel" ? "exterior" : "wheel");
 }
 
 function hover(x, y) {
-  const part = stage.pick(x, y);
+  const spot = view === "exterior" ? spots.at(x, y) : null;
+  spots.hover(spot);
+  const part = spot ? "spot" : stage.pick(x, y);
   if (part) canvas.dataset.over = part;
   else delete canvas.dataset.over;
 }
@@ -251,6 +289,7 @@ function hover(x, y) {
 function startDrive() {
   if (!ready() || cockpit.on || app.dataset.ready !== "true") return;
   turn += 1; // 옆 차를 미리 받던 일도 멈춘다
+  endCloseUp();
   setDoors(false);
   delete canvas.dataset.over;
   app.dataset.mode = "drive";
@@ -258,13 +297,16 @@ function startDrive() {
   canvas.focus({ preventScroll: true });
 }
 
+let leaving = false; // 나가는 동안에는 길로 데려오거나 자리를 바꾸지 않는다
+
 function leaveDrive() {
+  leaving = true;
   cut(() => {
+    leaving = false;
     view = cockpit.drive.cockpit ? "interior" : "exterior";
     cockpit.stop();
     app.dataset.mode = "show";
     check("view", view);
-    measure();
     applyView({ snap: true });
     $("#drive").focus({ preventScroll: true });
     preload();
@@ -272,6 +314,7 @@ function leaveDrive() {
 }
 
 function takeSeat(inside) {
+  if (leaving) return;
   cut(() => {
     app.dataset.view = inside ? "interior" : "exterior";
     stage.setCabin(inside);
@@ -295,7 +338,9 @@ function start() {
 
   const wanted = readAddress();
   view = wanted.view;
-  cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat });
+  cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat, onLost: () => leaving || cut(() => cockpit.rescue()) });
+  spots = new Spots($("#spots"), stage, showSpot);
+  stage.onDraw = () => app.dataset.mode === "show" && view === "exterior" && spots.place();
   buildChoices($("#cars"), "car", cars.map(({ id, short }) => ({ id, label: short, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
   buildChoices($("#views"), "view", VIEWS, "tab", pickView);
   check("view", view);
@@ -308,6 +353,13 @@ function start() {
     if (on) pickView("exterior");
   });
   $("#dark").addEventListener("click", () => setDark(!stage.dark));
+  $("#whole").addEventListener("click", () => {
+    pickView("exterior");
+    canvas.focus({ preventScroll: true });
+  });
+  // 이미 고른 시점을 다시 누르면 가까이 보던 것에서 돌아온다.
+  $("#views").addEventListener("click", (event) => closeUp && event.target.value === view && pickView(view));
+  window.addEventListener("keydown", (event) => event.key === "Escape" && closeUp && pickView("exterior"));
   doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));
   $("#drive").addEventListener("click", startDrive);
   new ResizeObserver(() => stage.car && measure()).observe(app);
@@ -322,6 +374,8 @@ function start() {
   pickCar(wanted.car.id, { first: true, paint: wanted.paint });
   setSpin(!calm.matches);
 
+  // 운전석에 앉아만 있어도 계기판 시계가 맞게 간다.
+  setInterval(() => document.visibilityState === "visible" && view === "interior" && !cockpit.on && stage.wake(), 10_000);
   if (import.meta.env.DEV) import("./debug.js").then(({ expose }) => expose({ stage, cockpit }));
 }
 

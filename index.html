@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#eceded" />
     <meta name="description" content="차를 돌려 보고, 운전석에 앉아 보고, 직접 몰아 보는 브라우저 3D 쇼룸이에요." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://seung-won-yu.github.io/car-3d-showroom/" />
+    <meta property="og:title" content="3D 자동차 쇼룸" />
+    <meta property="og:description" content="차 네 대를 돌려 보고, 운전석에 앉아 보고, 직접 몰아 봐요." />
+    <meta property="og:image" content="https://seung-won-yu.github.io/car-3d-showroom/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="나란히 선 포르쉐 911 터보 S, 포드 팰컨 GT, 현대 N 비전 74, 혼다 e" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23e4e6e6'/%3E%3Cpath d='M8 40c0-6 5-8 12-9l7-7c2-2 4-3 7-3h8c4 0 6 1 9 4l5 6c3 1 4 3 4 6v3h-5a6 6 0 0 0-12 0H25a6 6 0 0 0-12 0z' fill='%238e0a10'/%3E%3C/svg%3E" />
     <title>3D 자동차 쇼룸</title>
   </head>
@@ -12,10 +22,13 @@
     <main id="app" data-mode="show" data-view="exterior" data-ready="false">
       <canvas id="stage" role="application" tabindex="0" aria-label="3D 자동차. 끌거나 방향키로 돌리고, 더하기와 빼기로 확대해요. 문, 바퀴, 전조등은 누를 수 있어요."></canvas>
 
+      <div id="spots" class="spots" role="group" aria-label="눌러 보는 특징"></div>
+
       <header class="top">
         <h1>쇼룸</h1>
         <div class="hud-tools hud">
           <button id="cockpit" class="tab" type="button" aria-pressed="false">운전석</button>
+          <button id="sound" class="tab" type="button" aria-pressed="true">소리</button>
           <button id="again" class="tab" type="button">처음부터</button>
           <button id="leave" class="tab" type="button">나가기</button>
         </div>
@@ -23,12 +36,14 @@
         <p class="speed hud"><span id="speed">0</span><span class="unit">km/h</span></p>
         <p id="lap-gate" class="gate hud"></p>
         <p id="lap-note" class="note hud" role="status"></p>
-        <svg id="map" class="map hud" aria-hidden="true"><path /><line /><circle r="3.4" /></svg>
+        <svg id="map" class="map hud" aria-hidden="true"><path /><line /><circle class="ghost" r="2.8" /><circle class="me" r="3.4" /></svg>
       </header>
+
+      <svg id="way" class="way hud" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 34 38 31 38 56 26 56 26 31 12 34Z" /></svg>
 
       <div class="pad hud" aria-hidden="true">
         <div id="wheel-pad" class="steer"><i></i></div>
-        <div class="pedals"><span id="pedal-brake" class="pedal">멈춤</span><span id="pedal-gas" class="pedal">가속</span></div>
+        <div class="pedals"><span id="pedal-hand" class="pedal hand">드리프트</span><span id="pedal-brake" class="pedal">멈춤</span><span id="pedal-gas" class="pedal">가속</span></div>
       </div>
 
       <div class="panel">
@@ -36,6 +51,7 @@
         <div class="about">
           <p id="car-line" role="status"></p>
           <a id="credit" class="quiet" target="_blank" rel="noreferrer"></a>
+          <button id="whole" class="whole" type="button">전체 보기</button>
         </div>
         <button id="drive" class="go" type="button">달려 보기</button>
         <fieldset id="paints" class="paints"><legend>차 색</legend></fieldset>
