@@ -94,6 +94,11 @@ for side in (1, -1):
             continue
         sites.append(site)
         spot += w + rng.uniform(1.6, 5.0)
+# 차를 세워 두는 출발선 옆의 집은 차를 둘러보는 카메라가 들어가지 않게 뒤로 물린다
+for site in sites:
+    if 0 < site.x < 14 and 0 < site.z < 16:
+        site.x = max(site.x, 9.2 + site.d / 2)
+        site.floor = float(ground_at(site.x, site.z)[0][0]) + 0.25
 beside_road = len(sites)
 # 언덕의 집: 바다를 보고 선다
 for _ in range(2600):
@@ -313,7 +318,7 @@ for side in (1, -1):
 POLES = 19
 tops = []
 for k in range(POLES):
-    spot = LENGTH * k / POLES + 9
+    spot = LENGTH * (k + 0.5) / POLES  # 차를 세워 두는 출발선은 두 기둥의 한가운데다
     x, z, turn = (float(v) for v in beside(spot, WALL + 0.72))
     y = level(x, z)
     road = float(road_height(spot % LENGTH))
@@ -338,12 +343,12 @@ def lamp(x, y, z, turn, arm, road):
 
 
 for k in range(POLES):
-    spot = LENGTH * k / POLES + 9
+    spot = LENGTH * (k + 0.5) / POLES
     if quay(spot):
         continue
     x, z, turn = (float(v) for v in beside(spot, WALL + 0.72))
     lamp(x, float(road_height(spot % LENGTH)) + 5.3, z, turn, -1.7, float(road_height(spot % LENGTH)))
-for spot in [*np.arange(512, LENGTH, 24), *np.arange(12, 97, 24)]:
+for spot in [*np.arange(512, LENGTH - 10, 24), *np.arange(12, 97, 24)]:
     x, z, turn = (float(v) for v in beside(spot, -(WALL + 0.21)))
     road = float(road_height(spot % LENGTH))
     things.place(x, road + 0.6, z, turn)

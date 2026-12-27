@@ -120,6 +120,9 @@ lamps = []
 CROSSINGS = [58, 250, 446, 655]  # 횡단보도. src/city.js와 같다
 
 
+STAND = 11  # 차를 세워 두고 둘러보는 자리. 출발선에서 이만큼은 차를 가리는 것을 세우지 않는다(m)
+
+
 def clear_of(spot, points, gap):
     return all(abs((spot - p + LENGTH / 2) % LENGTH - LENGTH / 2) > gap for p in points)
 
@@ -128,6 +131,8 @@ count = round(LENGTH / 27)
 for k in range(count):
     for side in (1, -1):
         spot = LENGTH * (k + (0.25 if side > 0 else 0.75)) / count
+        if not clear_of(spot, [0], STAND):
+            continue
         x, z, turn = (float(v) for v in beside(spot, side * (EDGE + 0.7)))
         turn += -math.pi / 2 if side > 0 else math.pi / 2  # 앞이 길 쪽
         things.place(x, WALK, z, turn)
@@ -236,7 +241,7 @@ for k in range(round(LENGTH / 13.5)):
         spot = LENGTH * (k + 0.5) / round(LENGTH / 13.5) + rng.uniform(-1, 1)
         x, z, turn = (float(v) for v in beside(spot, side * (EDGE + 1.0)))
         near_lamp = (np.hypot(lamps[:, 0] - x, lamps[:, 2] - z)).min()
-        if abs(z - RAILWAY) < 7 or near_lamp < 3.0 or not clear_of(spot, CROSSINGS, 7) or not clear_of(spot, (150, 372, 700), 5):
+        if abs(z - RAILWAY) < 7 or near_lamp < 3.0 or not clear_of(spot, CROSSINGS, 7) or not clear_of(spot, (150, 372, 700), 5) or not clear_of(spot, [0], STAND):
             continue
         land.plants.append([ELM if rng.random() < 0.5 else ZELKOVA, x, WALK - 0.02, z, rng.uniform(5.6, 7.6)])
 land.trees = len(land.plants)

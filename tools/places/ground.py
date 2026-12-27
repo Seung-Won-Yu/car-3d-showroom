@@ -67,6 +67,7 @@ class Ground:
         self.to, self.climb = np.array([sun[0], sun[2]]) / flat, sun[1] / flat
         self.plants, self.trees = [], 0
         self.wall = None  # 그늘을 드리우는 물건
+        self.room = lambda spot, across: 0  # 갓길이 넓어진 만큼(m)
 
     # ---- 잔무늬: 격자에 놓은 난수를 부드럽게 이은 것을 겹친다
     def value(self, x, z):
@@ -211,6 +212,7 @@ class Ground:
         points, faces = np.concatenate(points), np.concatenate(faces)
         x, z = points.T
         ground, away, across, spot = self.height(x, z)
+        room = self.room(spot, across) + away * 0
         ground[:band] = np.where(away[:band] < EDGE + 0.02, road_height(spot[:band]) - 0.03, ground[:band])
         y = ground.copy()
         last = offsets[-1]
@@ -219,7 +221,7 @@ class Ground:
         faces = faces[~((faces >= band).all(1) & (away[faces] < last - 10).all(1))]  # 띠 아래에 숨는 면
         used, faces = np.unique(faces, return_inverse=True)
         faces = faces.reshape(-1, 3)
-        x, y, z, ground, away = (a[used] for a in (x, y, z, ground, away))
+        x, y, z, ground, away, room = (a[used] for a in (x, y, z, ground, away, room))
         normal = self.normals(x, z)
         # 길가의 띠는 실제 면에서 기울기를 잰다. 1m 그림에서 읽으면 뭉툭해서 무늬가 엉뚱한 쪽으로 입혀진다
         facing = np.zeros((len(x), 3))
@@ -236,10 +238,10 @@ class Ground:
         for kind, px, py, pz, tall in np.array(self.plants[:self.trees]).reshape(-1, 5):
             crowd += np.exp(-((x - px) ** 2 + (z - pz) ** 2) / (0.2 * tall) ** 2 / 2)
         hollow = np.clip((self.level(x + normal[:, 0] * 3, z + normal[:, 2] * 3) - ground) / 3 + 0.2, 0, 1)
-        shade = np.exp(-0.42 * crowd) * (1 - 0.4 * hollow * (away > EDGE + 0.4))
+        shade = np.exp(-0.42 * crowd) * (1 - 0.4 * hollow * (away - room > EDGE + 0.4))
         if self.wall:
             shade *= self.wall.open(np.stack([x, ground + 0.05, z], 1), normal)
-        near = 1 - smooth(away, EDGE + 0.2, EDGE + 3.2)
+        near = 1 - smooth(away - room, EDGE + 0.2, EDGE + 3.2)
         save("raw", corner, faces, normal, {"_LAND": np.stack([sun, shade, near], 1)})
         print("땅", len(x), "점", len(faces), "면, 높이", round(y.min(), 1), round(ground.max(), 1))
 
