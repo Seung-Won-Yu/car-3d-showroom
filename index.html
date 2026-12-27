@@ -43,10 +43,13 @@
         <div class="corner" data-in="result">
           <button id="result-leave" class="tab" type="button">나가기</button>
         </div>
-        <p class="clock" data-in="drive result"><span id="lap">0.0</span><span class="unit">초</span></p>
-        <p class="speed" data-in="drive"><span id="speed">0</span><span class="unit">km/h</span></p>
+        <div class="corner" data-in="replay">
+          <button id="replay-close" class="tab" type="button">닫기</button>
+        </div>
+        <p class="clock" data-in="drive result replay"><span id="lap">0.0</span><span class="unit">초</span></p>
+        <p class="speed" data-in="drive replay"><span id="speed">0</span><span class="unit">km/h</span></p>
         <p id="lap-gate" class="gate" data-in="drive"></p>
-        <p id="lap-note" class="note" data-in="drive result" role="status"></p>
+        <p id="lap-note" class="note" data-in="drive result replay" role="status"></p>
         <svg id="map" class="map" data-in="drive" aria-hidden="true"><path class="under" /><path /><line /><circle class="ghost" r="2.8" /><circle class="me" r="3.4" /></svg>
       </header>
 
@@ -95,6 +98,22 @@
             <button id="sender-cancel" class="tab" type="button">취소</button>
           </div>
         </form>
+      </section>
+
+      <section id="replay" class="replay" data-in="replay" aria-label="다시 보기">
+        <input id="replay-at" class="slide" type="range" min="0" max="1000" value="0" aria-label="볼 때" />
+        <div class="tools">
+          <div class="tabs">
+            <button id="replay-play" class="tab" type="button">멈춤</button>
+            <button id="replay-slow" class="tab" type="button" aria-pressed="false">느리게</button>
+          </div>
+          <fieldset id="replay-looks" class="tabs">
+            <legend>보는 자리</legend>
+            <label class="tab"><input type="radio" name="look" value="tv" checked /><span>중계</span></label>
+            <label class="tab"><input type="radio" name="look" value="chase" /><span>뒤에서</span></label>
+            <label class="tab"><input type="radio" name="look" value="seat" /><span>운전석</span></label>
+          </fieldset>
+        </div>
       </section>
     </main>
     <script type="module" src="/src/main.js"></script>

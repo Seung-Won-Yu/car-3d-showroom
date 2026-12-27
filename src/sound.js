@@ -5,6 +5,7 @@ const STORE = "showroom:sound";
 const BASE = 3000; // 엔진 소리 한 토막을 만들 때의 회전수
 const CYCLES = 10; // 한 토막에 담는 엔진 사이클 수. 하나하나 조금씩 달라야 기계음처럼 들리지 않는다.
 const RATE = 44100; // 미리 만들어 두는 소리의 촘촘함. 장치와 달라도 브라우저가 맞춰 준다
+const NEAR = { level: 1, pitch: 1 };
 const LAG = 0.045; // 소리를 바꿀 때 걸리는 시간(초)
 
 function stored() {
@@ -169,7 +170,8 @@ export class Sound {
     this.bus = press;
     // 운전석에서는 유리와 문을 지나온 만큼 둔하게 들린다
     this.wall = node("BiquadFilter", { type: "lowpass", frequency: 18000, Q: 0.4 });
-    this.wall.connect(press);
+    this.space = node("Gain", { gain: 1 }); // 다시 볼 때 카메라에서 먼 만큼 작게 들린다
+    this.wall.connect(this.space).connect(press);
 
     this.noise = bufferOf(context, "noise");
     const hush = (filter, values) => {
@@ -233,12 +235,13 @@ export class Sound {
     };
   }
 
-  // 매 프레임 달리는 모습에 맞춘다.
-  follow({ rpm, redline, load, speed, slide, off, seated }) {
+  // 매 프레임 달리는 모습에 맞춘다. ear는 다시 볼 때 카메라에서 들리는 크기와 높이
+  follow({ rpm, redline, load, speed, slide, off, seated, ear = NEAR }) {
     if (!this.engine || this.context?.state !== "running" || !this.on) return;
     const { currentTime } = this.context;
     const set = (param, value) => param.setTargetAtTime(value, currentTime, LAG);
-    this.engine.play({ rpm, redline, load, speed }, set);
+    set(this.space.gain, ear.level);
+    this.engine.play({ rpm: rpm * ear.pitch, redline, load, speed: speed * ear.pitch }, set);
     set(this.wall.frequency, seated ? 1500 : 18000);
     set(this.road.level.gain, 0.16 * smooth(speed, 1, 26));
     set(this.wind.level.gain, 0.05 * smooth(speed, 12, 36));

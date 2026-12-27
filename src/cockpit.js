@@ -171,7 +171,8 @@ export class Cockpit {
     const place = table.findIndex(({ kind }) => kind === "me") + 1;
     const news = !old ? "첫 기록이에요." : lap.time < old.time ? `${exact(old.time - lap.time)}초 빨라졌어요.` : `내 최고는 ${exact(old.time)}초예요.`;
     const cost = [detail.missed && `게이트 ${detail.missed}개를 지나쳐 ${detail.missed * 3}초`, detail.hits && `고깔 ${detail.hits}개를 쳐서 ${detail.hits}초`].filter(Boolean);
-    this.say(`${news} ${table.length}개 기록 중 ${place}위예요.${cost.length ? ` ${cost.join(", ")}를 더했어요.` : ""}`, 0);
+    this.news = `${news} ${table.length}개 기록 중 ${place}위예요.${cost.length ? ` ${cost.join(", ")}를 더했어요.` : ""}`;
+    this.say(this.news, 0);
     this.result = true;
     this.onLap({ lap, before });
   }
@@ -267,7 +268,7 @@ export class Cockpit {
 
   bindKeys() {
     window.addEventListener("keydown", (event) => {
-      if (!this.on || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!this.on || this.stage.pilot !== this.drive || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.code === "Escape") return this.onLeave();
       // 버튼에 초점이 있으면 스페이스는 그 버튼을 누르는 키다
       if (event.code === "Space" && event.target.closest?.("button")) return;

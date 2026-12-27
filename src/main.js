@@ -3,6 +3,7 @@ import { Board, exact } from "./board.js";
 import { cars } from "./cars.js";
 import { Cockpit } from "./cockpit.js";
 import { nextFrame } from "./motion.js";
+import { Player } from "./player.js";
 import { bindPointer } from "./pointer.js";
 import { Records } from "./records.js";
 import { Spots } from "./spots.js";
@@ -31,6 +32,8 @@ const records = new Records();
 let stage;
 let cockpit;
 let board;
+let player;
+let finished = null; // 방금 마친 한 바퀴
 let spots;
 let invite = null; // 링크로 받은 기록: { spec, text }
 let closeUp = null; // 가까이 보고 있는 특징: { undo } 돌아갈 때 되돌릴 일
@@ -41,7 +44,7 @@ let turn = 0; // 화면을 바꿀 때마다 1씩 늘린다. 기다리는 사이 
 
 const ready = () => stage.car?.spec === spec;
 
-// ---- 화면: show 전시, board 순위, drive 시승, result 한 바퀴를 마친 뒤
+// ---- 화면: show 전시, board 순위, drive 시승, result 한 바퀴를 마친 뒤, replay 다시 보기
 
 const mode = () => app.dataset.mode;
 
@@ -174,7 +177,7 @@ function describe() {
 
 function measure() {
   const top = $(".top").getBoundingClientRect().bottom;
-  const panel = $(["board", "result"].includes(mode()) ? "#board" : ".panel").getBoundingClientRect();
+  const panel = $({ board: "#board", result: "#board", replay: "#replay" }[mode()] ?? ".panel").getBoundingClientRect();
   stage.resize({ width: app.clientWidth, height: app.clientHeight, top, bottom: app.clientHeight - panel.top });
 }
 
@@ -399,7 +402,8 @@ function leaveDrive() {
 }
 
 // 한 바퀴를 마치면 선 차를 앞에서 보여 주고 순위를 연다.
-function showResult({ before }) {
+function showResult({ lap, before }) {
+  finished = lap;
   cut(() => {
     app.dataset.view = "exterior";
     stage.setCabin(false);
@@ -423,6 +427,52 @@ function driveAgain() {
     enter("drive");
     cockpit.again();
     canvas.focus({ preventScroll: true });
+  });
+}
+
+// ---- 다시 보기. 닫으면 보던 화면으로 돌아간다
+
+async function openReplay() {
+  const from = mode();
+  const rows = records.table(spec);
+  const picked = rows.find(({ key }) => key === board.picked);
+  // 막 달렸으면 그 한 바퀴를 상대와 함께, 순위에서는 고른 기록을 본다
+  const film = from === "result" ? { lap: finished, rival: picked?.lap, name: "나" } : { lap: picked.lap, name: picked.name };
+  const mine = turn + 1;
+  app.dataset.ready = "false";
+  try {
+    await cockpit.load();
+  } catch (error) {
+    console.error(error);
+    app.dataset.ready = "true";
+    return board.say("길을 불러오지 못했어요. 다시 눌러 주세요.");
+  }
+  if (mine !== turn + 1 || mode() !== from) return;
+  setDoors(false);
+  cut(() => {
+    player.from = from;
+    app.dataset.view = "exterior";
+    enter("replay");
+    player.open(film);
+    canvas.focus({ preventScroll: true });
+  });
+}
+
+function closeReplay() {
+  if (mode() !== "replay") return;
+  cut(() => {
+    player.close();
+    enter(player.from);
+    if (player.from === "result") {
+      cockpit.say(cockpit.news, 0);
+      stage.rig.setView(PODIUM, { snap: true });
+    } else {
+      stage.setCabin(view === "interior");
+      app.dataset.view = view;
+      stage.rig.setView(spec.views[view], { snap: true });
+    }
+    stage.wake();
+    $("#watch").focus({ preventScroll: true });
   });
 }
 
@@ -469,6 +519,7 @@ function start() {
 
   cockpit = new Cockpit(stage, calm, records, { onLeave: leaveDrive, onSeat: takeSeat, onAgain: driveAgain, onLap: showResult });
   board = new Board(records, calm, { paintOf: () => stage.car.paintId, onPick: (key) => cockpit.picks.set(spec.id, key) });
+  player = new Player(stage, calm, cockpit, { onClose: closeReplay });
   const wanted = readAddress();
   view = wanted.view;
   spots = new Spots($("#spots"), stage, showSpot);
@@ -480,7 +531,7 @@ function start() {
   buildChoices($("#cars"), "car", cars.map(({ id, short }) => ({ id, label: short, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
   buildChoices($("#views"), "view", VIEWS, "tab", pickView);
   check("view", view);
-  bindPointer(canvas, stage, { active: () => mode() !== "drive", onTap: tap, onHover: hover });
+  bindPointer(canvas, stage, { active: () => !["drive", "replay"].includes(mode()), onTap: tap, onHover: hover });
   bindCars();
 
   $("#spin").addEventListener("click", () => {
@@ -503,6 +554,8 @@ function start() {
   $("#ranks").addEventListener("click", openBoard);
   $("#board-close").addEventListener("click", closeBoard);
   $("#result-leave").addEventListener("click", leaveDrive);
+  $("#watch").addEventListener("click", openReplay);
+  $("#replay-close").addEventListener("click", closeReplay);
   $("#race").addEventListener("click", () => (mode() === "result" ? driveAgain() : startDrive()));
   doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));
   $("#drive").addEventListener("click", startDrive);
@@ -510,7 +563,7 @@ function start() {
   for (const type of ["pointerenter", "focus"]) $("#drive").addEventListener(type, () => ready() && !cockpit.on && prepareDrive());
   new ResizeObserver(() => stage.car && measure()).observe(app);
   window.addEventListener("hashchange", () => {
-    if (cockpit.on) return;
+    if (cockpit.on || player.on) return;
     const next = readAddress();
     if (mode() === "board") enter("show");
     view = next.view;
