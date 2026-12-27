@@ -172,13 +172,16 @@ class Solid:
             level[i] = total / rays
         return level
 
-    def store(self, land, soft=0.018):
-        """things.glb로 적는다: _PAINT 색, _LIT 햇빛과 트인 정도와 재질 번호"""
+    def store(self, land, lit=None):
+        """things.glb로 적는다: _PAINT 색, _LIT 햇빛과 트인 정도와 재질 번호. lit(점, 결)을 주면 해 대신 그 빛을 적는다"""
         p, n = self.points, self.normals
         q = p + n * 0.05
-        facing = n @ unit([land.to[0], land.climb, land.to[1]]) > -0.05
-        sun = np.zeros(len(p))
-        sun[facing] = land.sunlight(q[facing, 0], q[facing, 1] - 0.04, q[facing, 2])
+        if lit:
+            sun = lit(q, n)
+        else:
+            facing = n @ unit([land.to[0], land.climb, land.to[1]]) > -0.05
+            sun = np.zeros(len(p))
+            sun[facing] = land.sunlight(q[facing, 0], q[facing, 1] - 0.04, q[facing, 2])
         shade = self.open(p, n)
         # 땅에 가까운 곳은 땅이 빛을 막는다
         shade *= 1 - 0.45 * np.exp(-np.maximum(0, p[:, 1] - land.level(p[:, 0], p[:, 2])) / 0.7) * (n[:, 1] < 0.6)

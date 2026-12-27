@@ -19,7 +19,7 @@ node --input-type=module -e '
 ' "$here/../../src/route.js" "$place" > "$work/route.json"
 [ "${2:-}" = trees ] && run "$here/trees.py" -- "$out" "$place"
 run "$here/$place.py" -- "$work/route.json" "$work"
-pack "$work/raw.glb" "$out/land.glb"
+[ -e "$work/raw.glb" ] && pack "$work/raw.glb" "$out/land.glb"
 [ -e "$work/things.glb" ] && pack "$work/things.glb" "$out/things.glb"
 cp "$work/light.webp" "$work/plan.json" "$out/"
 ls -l "$out" | awk 'NR > 1 { print $5, $9 }'

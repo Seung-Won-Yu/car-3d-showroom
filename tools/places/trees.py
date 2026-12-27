@@ -37,15 +37,17 @@ class Leaves:
     # 점들을 잇는 가지. 끝으로 갈수록 가늘다. tail은 끝의 굵기 비율
     def stem(self, points, thick, color, tail=0.15):
         points = np.asarray(points, float)
-        for k, (a, b) in enumerate(zip(points[:-1], points[1:])):
-            r0, r1 = (thick * (1 - (1 - tail) * j / (len(points) - 1)) for j in (k, k + 1))
-            way = unit(b - a)
+        ways = np.diff(points, axis=0)
+        ways = [unit(unit(ways[max(0, j - 1)]) + unit(ways[min(len(ways) - 1, j)])) for j in range(len(points))]  # 마디에서 앞뒤 고리가 맞물리게 한다
+        rings = []
+        for j, (at, way) in enumerate(zip(points, ways)):
             x = unit(np.cross(way, [0.3, 0.9, 0.2]))
             y = np.cross(way, x)
-            ring = [math.cos(t) * x + math.sin(t) * y for t in np.arange(5) * TAU / 5]
+            rings.append([at + (math.cos(t) * x + math.sin(t) * y) * thick * (1 - (1 - tail) * j / (len(points) - 1)) for t in np.arange(5) * TAU / 5])
+        for low, high in zip(rings[:-1], rings[1:]):
             for i in range(5):
-                p, q = ring[i], ring[(i + 1) % 5]
-                for tri in ([a + p * r0, a + q * r0, b + q * r1], [a + p * r0, b + q * r1, b + p * r1]):
+                a, b, c, d = low[i], low[(i + 1) % 5], high[(i + 1) % 5], high[i]
+                for tri in ([a, b, c], [a, c, d]):
                     self.corners.append(np.array([tri]))
                     self.colors.append(np.tile(np.asarray(color, float), (1, 3, 1)))
 
@@ -194,16 +196,16 @@ def bough(leaves, at, way, long, thick, depth, bark, ends, *, spread=0.6, lift=0
 
 
 # 잎 뭉치를 가지 끝에 단 나무. hang이면 잎이 아래로 늘어진다. flat이면 층이 진 납작한 뭉치가 된다
-def crowned(seed, *, start, bark, colors, thick=0.018, first=0.24, depth=4, trunks=1, each=150, clump=0.045, leaf=(0.02, 0.006), hang=0.0, flat=1.0, half=0.3, **more):
+def crowned(seed, *, start, bark, colors, thick=0.018, first=0.24, depth=4, trunks=1, each=150, clump=0.045, leaf=(0.02, 0.006), hang=0.0, flat=1.0, half=0.3, straight=False, **more):
     leaves = Leaves(seed)
     rng = leaves.rng
     ends = []
     for k in range(trunks):
-        way = UP + np.append(rng.normal(0, 0.1 if trunks == 1 else 0.38, 2), 0)
+        way = UP + np.append(rng.normal(0, 0.1 if trunks == 1 else 0.38, 2), 0) * (not straight)
         foot = np.append(rng.normal(0, 0.004 if trunks == 1 else 0.02, 2), 0)
         low = foot + unit(way) * start
         if start > 0:
-            leaves.stem([foot, (foot + low) / 2 + np.append(rng.normal(0, 0.01, 2), 0), low], thick * 1.3, bark, 0.77)
+            leaves.stem([foot, (foot + low) / 2 + np.append(rng.normal(0, 0.01, 2), 0) * (not straight), low + unit(way) * 0.012 * straight], thick * 1.3, bark, 0.77)
         bough(leaves, low, way, first, thick, depth, bark, ends, **more)
     colors = np.array(colors)
     if each:
@@ -213,13 +215,14 @@ def crowned(seed, *, start, bark, colors, thick=0.018, first=0.24, depth=4, trun
             tint = colors[rng.integers(len(colors))] * rng.uniform(0.75, 1.25)
             shade = 0.72 + 0.4 * np.clip((at[:, 2] - tip[2]) / clump / max(flat, 0.3) * 0.5 + 0.5, 0, 1)
             leaves.add(at, rng.normal(size=(n, 3)) + [0, 0, -hang], leaf[0] * rng.uniform(0.6, 1.4, n), leaf[1], tint * (shade * rng.uniform(0.75, 1.25, n))[:, None])
-    # 그림에 꽉 차게 키를 맞추고, 한쪽으로 기운 만큼 밑동을 지나는 줄로 당겨 세운다. half는 그림 너비의 절반
+    # 그림에 꽉 차게 키를 맞추고, 한쪽으로 기운 만큼 당겨 세운다(straight면 줄기는 곧게 두고 위로 갈수록 많이). half는 그림 너비의 절반
     all_ = np.concatenate([c.reshape(-1, 3) for c in leaves.corners])
     high = all_[:, 2].max() / 0.985
-    lean = (all_[:, 0] * all_[:, 2]).sum() / (all_[:, 2] ** 2).sum()
-    wide = np.abs(all_[:, 0] - lean * all_[:, 2]).max() / high
+    power = 3 if straight else 1
+    lean = (all_[:, 0] * all_[:, 2] ** power).sum() / (all_[:, 2] ** (power * 2)).sum()
+    wide = np.abs(all_[:, 0] - lean * all_[:, 2] ** power).max() / high
     for c in leaves.corners:
-        c[..., 0] -= lean * c[..., 2]
+        c[..., 0] -= lean * c[..., 2] ** power
         c /= high
         c[..., 0] *= min(1, half * 0.98 / wide)
     return leaves.build()
@@ -269,6 +272,7 @@ FIR = dict(inner=(0.011, 0.018, 0.014), outer=(0.055, 0.085, 0.052))
 LARCH = dict(inner=(0.13, 0.066, 0.016), outer=(0.56, 0.31, 0.07))
 GUM = [(0.16, 0.175, 0.07), (0.2, 0.2, 0.09), (0.12, 0.145, 0.06)]
 MULGA = [(0.13, 0.135, 0.085), (0.17, 0.16, 0.1), (0.1, 0.11, 0.07)]
+ELM = [(0.075, 0.125, 0.045), (0.1, 0.155, 0.055), (0.13, 0.17, 0.06)]
 # 길마다 [왼쪽, 아래, 너비, 높이, 만드는 것]. 차례와 자리는 그 길의 src 파일에 있는 SHEET와 같다
 SHEETS = {
     "pass": [
@@ -287,6 +291,13 @@ SHEETS = {
         (1088, 512, 448, 512, lambda: bush(9, [(0.2, 0.2, 0.14), (0.26, 0.24, 0.17), (0.15, 0.16, 0.1)], wide=0.33, high=0.8)),
         (1536, 512, 512, 512, lambda: tussock(12, [(0.42, 0.33, 0.15), (0.34, 0.3, 0.14), (0.52, 0.41, 0.2), (0.24, 0.24, 0.11)], wide=0.44, high=0.8)),
         (1536, 0, 512, 512, lambda: tussock(17, [(0.6, 0.47, 0.24), (0.5, 0.38, 0.18), (0.66, 0.54, 0.31)], count=420, wide=0.5, high=0.95, droop=0.2, blade=0.003)),
+    ],
+    # 가로수 두 가지, 화단의 덤불 두 가지
+    "city": [
+        (0, 0, 640, 1024, lambda: crowned(6, start=0.24, first=0.13, depth=4, thick=0.013, bark=(0.1, 0.09, 0.08), colors=ELM, each=170, clump=0.03, leaf=(0.0105, 0.0042), hang=0.4, spread=0.56, lift=0.3, forks=(3, 4), half=0.312, straight=True)),
+        (640, 0, 640, 1024, lambda: crowned(12, start=0.26, first=0.13, depth=4, thick=0.013, bark=(0.095, 0.085, 0.075), colors=ELM, each=170, clump=0.03, leaf=(0.0105, 0.0042), hang=0.4, spread=0.46, lift=0.36, forks=(3, 4), half=0.312, straight=True)),
+        (1280, 512, 768, 512, lambda: bush(9, [(0.07, 0.11, 0.045), (0.1, 0.14, 0.055)], wide=0.66, high=0.62, clumps=150)),
+        (1280, 0, 768, 512, lambda: bush(19, [(0.06, 0.1, 0.045), (0.09, 0.13, 0.06)], wide=0.66, high=0.7, clumps=140, blooms=[(0.75, 0.2, 0.3), (0.8, 0.6, 0.62)], count=26)),
     ],
 }
 

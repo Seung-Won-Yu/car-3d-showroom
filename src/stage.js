@@ -240,6 +240,7 @@ export class Stage {
 
     this.useRatio(alive ? this.motionRatio : this.full);
     this.rear.draw(this.scene, this.car, this.camera, this.inside && this.pilot !== this.rig);
+    this.pilot.reflect?.(this.camera);
     this.renderer.render(this.scene, this.camera);
     this.onDraw?.();
 

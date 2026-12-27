@@ -227,7 +227,7 @@ let noise; // 네 길이 같이 쓴다
 
 export class Land extends Course {
   // name: 길 이름이자 파일이 든 폴더, place: 화면 색과 차가 받는 빛, shaders: { air, land, road, sky, thing } 셰이더, sheet: { tiles, grass }
-  // 물건(things.glb)은 shaders.thing이 있는 길에서만 받는다. low는 따라가는 카메라를 낮추는 각도
+  // 땅(land.glb)과 물건(things.glb)은 shaders에 land와 thing이 있는 길에서만 받는다. low는 따라가는 카메라를 낮추는 각도
   constructor(stage, { name, place, shaders, sheet, low = 0, opening = 1.7 }) {
     super(routeOf(name));
     Object.assign(this, { stage, name, place, shaders, sheet, low, opening });
@@ -251,7 +251,7 @@ export class Land extends Course {
   // 받아 온 것으로 그릴 것들을 만드는 함수의 목록. 이어받은 쪽에서 더한다.
   parts({ land, things, plan }) {
     return [
-      () => this.makeLand(land.scene),
+      ...(land ? [() => this.makeLand(land.scene)] : []),
       () => this.makeRoad(),
       ...(things ? [() => this.makeThings(things.scene, plan)] : []),
       ...(plan.wires ? [() => this.makeWires(plan.wires)] : []),
@@ -268,7 +268,7 @@ export class Land extends Course {
       return answer.json();
     });
     const model = (file) => stage.gltf.loadAsync(`${base}${file}.glb`);
-    const [land, things, leaves, shadow, plan] = await Promise.all([model("land"), shaders.thing && model("things"), stage.image(`${base}trees.webp`), stage.image(`${base}light.webp`), json]);
+    const [land, things, leaves, shadow, plan] = await Promise.all([shaders.land && model("land"), shaders.thing && model("things"), stage.image(`${base}trees.webp`), stage.image(`${base}light.webp`), json]);
     shadow.wrapS = RepeatWrapping;
     leaves.anisotropy = 4;
     look.shadow.value = shadow;
@@ -350,17 +350,17 @@ export class Land extends Course {
     return new LineSegments(geometry, this.shader(WIRE_VERTEX, wireOf(this.shaders.air), { transparent: true, premultipliedAlpha: true, depthWrite: false }));
   }
 
-  makeRoad() {
-    const { line, length, half } = this.route;
-    const sides = [half + 0.95, half - 1.2, -half + 1.2, -half - 0.95];
+  // 길을 따라 펴는 띠. sides는 왼쪽부터 [길 가운데에서 떨어진 거리, 길보다 높은 정도]
+  ribbon(sides, fragmentShader, order) {
+    const { line, length } = this.route;
     const points = [...line, { ...line[0], along: length }];
     const position = new Float32Array(points.length * sides.length * 3);
     const road = new Float32Array(position.length);
     const index = [];
     points.forEach(({ x, y, z, heading, along, bend }, i) => {
-      sides.forEach((side, k) => {
+      sides.forEach(([side, up], k) => {
         const at = (i * sides.length + k) * 3;
-        position.set([x + Math.cos(heading) * side, y, z - Math.sin(heading) * side], at);
+        position.set([x + Math.cos(heading) * side, y + up, z - Math.sin(heading) * side], at);
         road.set([side, along, bend], at);
         if (!i || !k) return;
         const [a, b, c, d] = [at / 3 - sides.length - 1, at / 3 - sides.length, at / 3 - 1, at / 3];
@@ -371,9 +371,14 @@ export class Land extends Course {
     geometry.setAttribute("position", new BufferAttribute(position, 3));
     geometry.setAttribute("road", new BufferAttribute(road, 3));
     geometry.setIndex(index);
-    const mesh = new Mesh(geometry, this.shader(ROAD_VERTEX, this.shaders.road, { side: DoubleSide }));
-    mesh.renderOrder = 1;
+    const mesh = new Mesh(geometry, this.shader(ROAD_VERTEX, fragmentShader, { side: DoubleSide }));
+    mesh.renderOrder = order;
     return mesh;
+  }
+
+  makeRoad() {
+    const { half } = this.route;
+    return this.ribbon([half + 0.95, half - 1.2, -half + 1.2, -half - 0.95].map((side) => [side, 0]), this.shaders.road, 1);
   }
 
   makePlants(rows) {
