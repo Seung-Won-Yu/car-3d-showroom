@@ -21,6 +21,7 @@ export class Replay extends Drive {
   start({ lap, rival, look = "tv" }) {
     this.origin = this.stage.pilot; // 다 보면 돌아갈 곳
     super.start();
+    this.now.slide = 0;
     this.lap = lap;
     this.rival = rival;
     this.ran = lap.time - lap.hits - lap.missed * 3;

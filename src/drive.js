@@ -377,10 +377,11 @@ export class Drive {
       y: 0.95,
       fov: (tall ? 58 : 40) + pace * 9,
       shift: tall ? 0.02 : 0.03,
+      slide: 0, // 순위 판을 비켜 있던 차가 가운데로 돌아온다
       ahead: tall ? 1.6 : 1.8,
     };
     let alive = false;
-    for (const key of ["az", "pol", "dist", "y", "fov", "shift"]) {
+    for (const key of ["az", "pol", "dist", "y", "fov", "shift", "slide"]) {
       spring(this, key, goal[key], key === "az" ? 9 : 5, dt);
       alive ||= Math.abs(now[key] - goal[key]) > 1e-3;
     }
