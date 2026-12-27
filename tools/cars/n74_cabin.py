@@ -2,7 +2,6 @@
 좌표는 쇼룸과 같다(왼쪽 +x, 위 +y, 앞 +z). carkit은 (x, -z, y)로 받으므로 at으로 바꿔 넘긴다."""
 import math
 
-import bpy
 import numpy as np
 from carkit import beam, loft, rbox, revolve, rounded, smooth_path, stick, tube
 from mathutils import Matrix, Vector

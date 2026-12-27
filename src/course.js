@@ -19,6 +19,7 @@ import {
   Vector4,
 } from "three";
 import { clamp, ease, smooth } from "./motion.js";
+import { aside } from "./route.js";
 
 const CONE = { high: 0.52, wide: 0.17 };
 
@@ -83,10 +84,10 @@ export class Course {
   // 게이트 양쪽에 세운다.
   makeCones() {
     const { half } = this.route;
-    this.cones = this.gates.flatMap(({ x, y, z, heading, slope }) => [half + 0.15, -half - 0.15].map((side) => ({
-      home: new Vector3(x + Math.cos(heading) * side, y, z - Math.sin(heading) * side),
-      slope: [Math.sin(heading) * slope, Math.cos(heading) * slope],
-    })));
+    this.cones = this.gates.flatMap((gate) => [half + 0.15, -half - 0.15].map((side) => {
+      const [x, z] = aside(gate, side);
+      return { home: new Vector3(x, gate.y, z), slope: [Math.sin(gate.heading) * gate.slope, Math.cos(gate.heading) * gate.slope] };
+    }));
 
     const { high, wide } = CONE;
     const rows = [[wide, 0], [wide, 0.035], [0.115, 0.04], [0.085, 0.19], [0.085, 0.19], [0.058, 0.34], [0.058, 0.34], [0.024, high], [0, high]];
@@ -145,7 +146,7 @@ export class Course {
   // which: 왼쪽 0, 오른쪽 1. heading은 미끄러지는 방향, height는 그 자리의 길 높이
   mark(which, x, z, heading, height, strength) {
     const { marks } = this;
-    const edge = [x + Math.cos(heading) * 0.08, z - Math.sin(heading) * 0.08, x - Math.cos(heading) * 0.08, z + Math.sin(heading) * 0.08, strength, height + 0.0015];
+    const edge = [...aside({ x, z, heading }, 0.08), ...aside({ x, z, heading }, -0.08), strength, height + 0.0015];
     const before = marks.last[which];
     if (before && Math.hypot(before[0] - edge[0], before[1] - edge[1]) < 0.22) return;
     marks.last[which] = edge;

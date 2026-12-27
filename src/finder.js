@@ -1,7 +1,39 @@
 // 사진과 영상이 함께 쓰는 틀: 찍을 네모를 화면에 놓고, 다 된 것을 보여 주고, 저장하거나 보낸다.
-const $ = (selector) => document.querySelector(selector);
+import { $, FONT } from "./dom.js";
 
-export const FONT = 'Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+// 그림에 글자를 새기는 붓. 크기는 짧은 변의 100분의 1(unit)로 잰다
+export function inker(pen, width, height) {
+  const unit = Math.min(width, height) / 100;
+  // from에서 가장 어둡고 to에서 사라지는 그늘. 밝은 배경에서도 글자가 읽힌다
+  const shade = (from, to) => {
+    const wash = pen.createLinearGradient(0, from, 0, to);
+    wash.addColorStop(0, "rgb(8 10 12 / 0.5)");
+    wash.addColorStop(1, "rgb(8 10 12 / 0)");
+    pen.fillStyle = wash;
+    pen.fillRect(0, Math.min(from, to), width, Math.abs(to - from));
+  };
+  const style = (size, weight, align, alpha) => Object.assign(pen, { fillStyle: "#fff", font: `${weight} ${unit * size}px ${FONT}`, textAlign: align, globalAlpha: alpha });
+  const write = (text, x, y, size, weight, { align = "left", alpha = 1 } = {}) => {
+    style(size, weight, align, alpha);
+    pen.fillText(text, x, y);
+    pen.globalAlpha = 1;
+    return pen.measureText(text).width;
+  };
+  // 바뀌는 숫자. 1처럼 좁은 숫자가 끼어도 옆의 글자가 흔들리지 않게 숫자마다 같은 너비를 준다. 차지한 너비를 돌려준다
+  const count = (text, x, y, size, weight, { align = "left" } = {}) => {
+    style(size, weight, "center", 1);
+    const cell = pen.measureText("0").width;
+    const widths = [...text].map((letter) => (letter === "." ? pen.measureText(letter).width : cell));
+    const total = widths.reduce((sum, wide) => sum + wide, 0);
+    let at = align === "right" ? x - total : x;
+    [...text].forEach((letter, i) => {
+      pen.fillText(letter, at + widths[i] / 2, y);
+      at += widths[i];
+    });
+    return total;
+  };
+  return { unit, shade, write, count };
+}
 
 export class Finder {
   constructor() {
@@ -10,6 +42,11 @@ export class Finder {
     this.els.save.addEventListener("click", () => this.save());
     this.els.send.addEventListener("click", () => this.send());
     this.els.again.addEventListener("click", () => this.onAgain());
+  }
+
+  // 네모의 모양을 고르는 라디오. 고르면 [가로, 세로] 비를 넘긴다
+  shapes(group, onPick) {
+    $(group).addEventListener("change", (event) => onPick(event.target.value.split(":").map(Number)));
   }
 
   // area는 글자가 가리지 않는 곳. 고르는 판의 위와 옆 가운데 네모가 더 크게 잡히는 쪽에 두고, 글자가 서는 양옆 선(edge)을 넘지 않는다

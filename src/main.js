@@ -1,18 +1,19 @@
 import "./styles.css";
-import { Board, exact } from "./board.js";
+import { Board, exact, HINT } from "./board.js";
 import { cars } from "./cars.js";
 import { Cockpit } from "./cockpit.js";
+import { $, handheld, press, put } from "./dom.js";
 import { Film, filmable } from "./film.js";
 import { Finder } from "./finder.js";
+import { Lens } from "./lens.js";
 import { nextFrame } from "./motion.js";
-import { Photo, WIDEST } from "./photo.js";
+import { Photo } from "./photo.js";
 import { Player } from "./player.js";
 import { bindPointer } from "./pointer.js";
 import { Records } from "./records.js";
 import { Spots } from "./spots.js";
 import { Stage } from "./stage.js";
 
-const $ = (selector) => document.querySelector(selector);
 const app = $("#app");
 const canvas = $("#stage");
 const nameEl = $("#car-name");
@@ -20,9 +21,7 @@ const lineEl = $("#car-line");
 const creditEl = $("#credit");
 const doorButton = $("#door");
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-const handheld = window.matchMedia("(pointer: coarse)");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const press = (button, on) => button.setAttribute("aria-pressed", String(on));
 
 const VIEWS = [
   { id: "exterior", label: "외관" },
@@ -57,6 +56,12 @@ const mode = () => app.dataset.mode;
 function enter(next) {
   app.dataset.mode = next;
   measure();
+}
+
+// 카메라가 차 안에 있는지 밖에 있는지를 화면과 차에 함께 알린다
+function face(name) {
+  app.dataset.view = name;
+  stage.setCabin(name === "interior");
 }
 
 // ---- 주소: #차/색/시점. 주소를 보내면 받은 사람도 같은 화면을 본다. #차/색/race/기록 이면 그 기록과 겨룬다
@@ -123,9 +128,25 @@ function alignCar(label, smooth) {
 }
 
 const line = () => (invite?.spec === spec ? invite.text : spec.line);
+const say = (text = line()) => put(lineEl, text);
 
-function say(text) {
-  if (lineEl.textContent !== text) lineEl.textContent = text;
+// 길을 다 받을 때까지 기다린다. 오래 걸리면 note에 알리고 끝나면 평소의 글(usual)로 되돌린다. 그사이 다른 것을 골랐거나 받지 못했으면 false
+async function road(note, usual) {
+  const mine = ++turn; // 기다리던 화면 전환을 그만둔다
+  const waiting = "길을 불러오는 중이에요";
+  put(note, usual);
+  const late = setTimeout(() => mine === turn && put(note, waiting), 200);
+  try {
+    await stage.site.load(spec);
+  } catch (error) {
+    console.error(error);
+    if (mine === turn) put(note, "길을 불러오지 못했어요. 다시 눌러 주세요.");
+    return false;
+  } finally {
+    clearTimeout(late);
+    if (note.textContent === waiting) put(note, usual);
+  }
+  return mine === turn && ready();
 }
 
 // ---- 켜고 끄는 것
@@ -195,10 +216,9 @@ function measure() {
 }
 
 function applyView(options) {
-  app.dataset.view = view;
+  face(view);
   app.dataset.near = "false";
   measure();
-  stage.setCabin(view === "interior");
   stage.rig.setView(spec.views[view], options);
   stage.wake();
   writeAddress();
@@ -260,7 +280,7 @@ async function pickCar(id, { first = false, paint } = {}) {
     spots.wear(car);
     check("paint", car.paintId);
     setDoors(car.open);
-    say(line());
+    say();
     applyView({ snap: true });
     app.dataset.ready = "true";
     performance.mark(`car:${id}`);
@@ -344,7 +364,7 @@ function endCloseUp() {
   for (const back of closeUp.undo) back();
   closeUp = null;
   spots.mark(null);
-  say(line());
+  say();
 }
 
 // ---- 차를 직접 누르기: 특징은 가까이 보여 주고, 문은 열고, 바퀴는 다가가고, 전조등은 켠다
@@ -374,23 +394,9 @@ function hover(x, y) {
 
 async function startDrive() {
   if (!ready() || cockpit.on || app.dataset.ready !== "true") return;
-  const mine = ++turn; // 기다리던 화면 전환을 그만둔다
   endCloseUp();
   setDoors(false);
-  // 길을 아직 다 받지 못했으면 기다렸다가 떠난다. 그사이 다른 것을 고르면 그만둔다.
-  const waiting = "길을 불러오는 중이에요";
-  const late = setTimeout(() => mine === turn && say(waiting), 200);
-  try {
-    await cockpit.load();
-  } catch (error) {
-    console.error(error);
-    if (mine === turn) say("길을 불러오지 못했어요. 다시 눌러 주세요.");
-    return;
-  } finally {
-    clearTimeout(late);
-  }
-  if (lineEl.textContent === waiting) say(line());
-  if (mine !== turn || !ready()) return;
+  if (!(await road(lineEl, line()))) return;
   delete canvas.dataset.over;
   enter("drive");
   cockpit.start(view === "interior");
@@ -409,7 +415,7 @@ function leaveDrive() {
     cockpit.stop();
     invite = null;
     describe();
-    say(line());
+    say();
     enter("show");
     check("view", view);
     applyView({ snap: true });
@@ -424,8 +430,7 @@ function showResult({ lap, before }) {
   if (leaving === turn) return;
   finished = lap;
   cut(() => {
-    app.dataset.view = "exterior";
-    stage.setCabin(false);
+    face("exterior");
     cockpit.drive.shown = true;
     board.open(spec, cockpit.rivalOf(spec)?.key, before);
     $("#race").textContent = "한 바퀴 더";
@@ -440,9 +445,7 @@ function driveAgain() {
   if (changing()) return;
   if (mode() !== "result") return cockpit.again();
   cut(() => {
-    const inside = cockpit.drive.cockpit;
-    app.dataset.view = inside ? "interior" : "exterior";
-    stage.setCabin(inside);
+    face(cockpit.drive.cockpit ? "interior" : "exterior");
     enter("drive");
     cockpit.again();
     canvas.focus({ preventScroll: true });
@@ -458,23 +461,11 @@ async function openReplay() {
   const picked = rows.find(({ key }) => key === board.picked);
   // 막 달렸으면 그 한 바퀴를 상대와 함께, 순위에서는 고른 기록을 본다
   const film = from === "result" ? { lap: finished, rival: picked?.lap, name: "나" } : { lap: picked.lap, name: picked.name };
-  const mine = ++turn;
-  const late = setTimeout(() => mine === turn && board.say("길을 불러오는 중이에요"), 200);
-  try {
-    await cockpit.load();
-  } catch (error) {
-    console.error(error);
-    if (mine === turn) board.say("길을 불러오지 못했어요. 다시 눌러 주세요.");
-    return;
-  } finally {
-    clearTimeout(late);
-  }
-  if (mine !== turn) return;
-  board.say();
+  if (!(await road(board.note, HINT))) return;
   setDoors(false);
   cut(() => {
     player.from = from;
-    app.dataset.view = "exterior";
+    face("exterior");
     enter("replay");
     player.open(film);
     canvas.focus({ preventScroll: true });
@@ -490,8 +481,7 @@ function closeReplay() {
       cockpit.say(cockpit.news, 0);
       stage.rig.setView(PODIUM, { snap: true });
     } else {
-      stage.setCabin(view === "interior");
-      app.dataset.view = view;
+      face(view);
       stage.rig.setView(spec.views[view], { snap: true });
     }
     stage.wake();
@@ -504,22 +494,9 @@ function closeReplay() {
 async function openPhoto() {
   if (!ready() || app.dataset.ready !== "true") return;
   const from = mode();
-  const waiting = "길을 불러오는 중이에요";
-  const mine = ++turn;
   if (from === "show") {
     endCloseUp();
-    const late = setTimeout(() => mine === turn && say(waiting), 200);
-    try {
-      await stage.site.load(spec);
-    } catch (error) {
-      console.error(error);
-      if (mine === turn) say("길을 불러오지 못했어요. 다시 눌러 주세요.");
-      return;
-    } finally {
-      clearTimeout(late);
-    }
-    if (mine !== turn) return;
-    say(line());
+    if (!(await road(lineEl, line()))) return;
   }
   // 지금 보던 쪽에서 그대로 시작한다
   const { camera, rig } = stage;
@@ -527,19 +504,15 @@ async function openPhoto() {
   if (from === "replay") player.toggle(false);
   cut(() => {
     if (from === "replay") player.replay.hold(true);
-    const { course } = stage.site;
-    const { body, on } = from === "replay" ? player.replay : cockpit.drive;
-    const home = from === "show" ? { x: 0, y: 0, z: 0, heading: 0 } : { x: body.x, y: on.y, z: body.z, heading: body.heading };
+    const { home } = { show: rig, result: cockpit.drive, replay: player.replay }[from];
     const [dx, dy, dz] = [camera.position.x - home.x, camera.position.y - home.y - 0.55, camera.position.z - home.z];
     photo.from = from;
-    stage.setCabin(false);
-    app.dataset.view = "exterior";
-    app.dataset.mode = "photo";
-    measure();
+    face("exterior");
+    enter("photo");
     photo.open({
       ...label(),
       home,
-      clear: (look) => course.clear(look, WIDEST),
+      clear: stage.site.course.clear,
       nudge: from === "replay" ? (shift) => player.replay.nudge(shift) : null,
       from: inside ? { az: PODIUM.az, pol: PODIUM.pol } : { az: Math.atan2(dx, dz) - home.heading, pol: Math.acos(dy / Math.hypot(dx, dy, dz)) },
     });
@@ -612,8 +585,7 @@ function closeBoard() {
 function takeSeat(inside) {
   if (changing() || mode() !== "drive") return;
   cut(() => {
-    app.dataset.view = inside ? "interior" : "exterior";
-    stage.setCabin(inside);
+    face(inside ? "interior" : "exterior");
     cockpit.sit(inside);
   });
   canvas.focus({ preventScroll: true });
@@ -636,8 +608,9 @@ function start() {
   board = new Board(records, calm, { paintOf: () => stage.car.paintId, onPick: (key) => cockpit.picks.set(spec.id, key) });
   player = new Player(stage, calm, cockpit, { onClose: closeReplay });
   const finder = new Finder();
-  photo = new Photo(stage, calm, finder);
-  film = new Film(stage, player, finder);
+  const lens = new Lens(stage);
+  photo = new Photo(stage, calm, finder, lens);
+  film = new Film(stage, player, finder, lens);
   photo.onShape = film.onShape = measure;
   $("#replay-film").hidden = !filmable();
   const wanted = readAddress();

@@ -1,5 +1,6 @@
 // 거울: 룸미러와 옆 거울에 하늘과 뒤쪽 길을 비춘다.
-import { BufferAttribute, Color, DoubleSide, LinearFilter, Matrix3, PerspectiveCamera, ShaderMaterial, SRGBColorSpace, Vector3, WebGLRenderTarget } from "three";
+import { BufferAttribute, Color, DoubleSide, Matrix3, PerspectiveCamera, ShaderMaterial, Vector3 } from "three";
+import { screenTarget } from "./target.js";
 
 const SIZE = [1024, 256];
 const TALL = 19; // 뒤를 보는 화각(도)
@@ -92,8 +93,7 @@ export class RearView {
   constructor(renderer) {
     this.renderer = renderer;
     this.camera = new PerspectiveCamera(TALL, SIZE[0] / SIZE[1], 0.3, 160);
-    this.target = new WebGLRenderTarget(...SIZE, { samples: 4, minFilter: LinearFilter, colorSpace: SRGBColorSpace, internalFormat: "RGBA8" });
-    this.target.isXRRenderTarget = true; // 화면에 그릴 때와 같은 색, 같은 셰이더로 그리게 한다
+    this.target = screenTarget(...SIZE, { samples: 4 });
     look.scene.value = this.target.texture;
   }
 

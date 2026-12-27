@@ -1,5 +1,6 @@
 // 눌러 보는 특징: 차에 찍은 작은 점. 끌어서 돌리는 손짓을 가로채지 않도록 점은 그리기만 하고, 누른 자리는 at()으로 찾는다.
 import { Vector3 } from "three";
+import { press, put } from "./dom.js";
 import { clamp } from "./motion.js";
 
 const STORE = "showroom:hint";
@@ -60,8 +61,7 @@ export class Spots {
       const teach = !hinted && mark.on;
       if (teach) hinted = true;
       button.dataset.hint = String(teach);
-      const text = teach ? "눌러 보세요" : spec.name;
-      if (label.textContent !== text) label.textContent = text;
+      put(label, teach ? "눌러 보세요" : spec.name);
     }
   }
 
@@ -82,7 +82,7 @@ export class Spots {
 
   // 지금 보고 있는 특징을 표시한다. 한 번 눌러 봤으면 안내는 더 보이지 않는다.
   mark(spec) {
-    for (const { button, spec: own } of this.marks) button.setAttribute("aria-pressed", String(own === spec));
+    for (const { button, spec: own } of this.marks) press(button, own === spec);
     if (!spec || !this.hint) return;
     this.hint = false;
     try {

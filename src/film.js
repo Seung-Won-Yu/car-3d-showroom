@@ -1,15 +1,19 @@
 // 다시 보기를 영상 파일로 만든다. 화면을 녹화하지 않고 한 장씩 그려서 넣으므로, 느린 기기에서도 끊기지 않는 영상이 나온다.
-import { FONT } from "./finder.js";
-import { Lens } from "./lens.js";
+import { $, handheld } from "./dom.js";
+import { inker } from "./finder.js";
 import { mp4 } from "./mp4.js";
 import { Sound } from "./sound.js";
 
-const $ = (selector) => document.querySelector(selector);
 const RATE = 48_000;
 const CODECS = ["avc1.64002a", "avc1.4d002a", "avc1.42002a", "avc1.640028"];
+// 셔터가 열린 동안(한 장의 반)을 여러 번 나눠 그려 겹치면 빠른 것이 흐른다. steps: 한 장을 나누는 수, open: 그중 그리는 수
+const DESK = { fps: 60, steps: 14, open: 7, bitrate: 12e6 };
+const PHONE = { fps: 30, steps: 12, open: 6, bitrate: 8e6 };
 const PICK = { lead: 2, wheel: 1.6, crane: 2, seat: 1.8 }; // 짧은 영상에 한 번씩 넣는 장면과 길이(초)
 
 export const filmable = () => Boolean(window.VideoEncoder && window.VideoFrame);
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // 화면을 멈춰 세우지 않고 다음 일로 넘어간다. 다른 탭에 가 있어도 이어진다
 const breathe = () => new Promise((resolve) => {
@@ -29,15 +33,14 @@ function highlights(replay) {
 }
 
 export class Film {
-  constructor(stage, player, finder) {
-    Object.assign(this, { stage, player, finder });
-    this.lens = new Lens(stage);
+  constructor(stage, player, finder, lens) {
+    Object.assign(this, { stage, player, finder, lens });
     this.on = false;
     this.shape = [9, 16];
     this.go = $("#film-go");
     this.picks = [$("#film-shape"), $("#film-long")];
-    $("#film-shape").addEventListener("change", (event) => {
-      this.shape = event.target.value.split(":").map(Number);
+    finder.shapes("#film-shape", (shape) => {
+      this.shape = shape;
       this.onShape();
     });
     stage.renderer.domElement.addEventListener("webglcontextlost", () => (this.broken = new Error("그림판을 잃었습니다")));
@@ -98,10 +101,10 @@ export class Film {
   }
 
   // 기기가 압축할 수 있는 가장 좋은 것을 고른다. 1080을 못 하면 720으로 낮춘다
-  async encoder([w, h], fps, rate) {
+  async encoder([w, h], { fps, bitrate: full }) {
     for (const short of [1080, 720]) {
       const [width, height] = [w, h].map((side) => Math.round((side * short) / Math.min(w, h) / 2) * 2);
-      const bitrate = Math.round(rate * Math.min(1, (width * height) / (1080 * 1920)));
+      const bitrate = Math.round(full * Math.min(1, (width * height) / (1080 * 1920)));
       for (const codec of CODECS) {
         const config = { codec, width, height, framerate: fps, bitrate, avc: { format: "avc" } };
         const { supported } = await VideoEncoder.isConfigSupported(config).catch(() => ({}));
@@ -148,17 +151,17 @@ export class Film {
     return null;
   }
 
+  // 그만두었으면 true. 만들다 잘못된 것이 있으면 오류를 낸다
+  get over() {
+    if (!this.stopped && this.broken) throw this.broken;
+    return this.stopped;
+  }
+
   async make() {
     if (this.making) return;
-    const { stage, player, finder, lens, go } = this;
+    const { stage, player, finder } = this;
     const { replay } = player;
-    const { renderer, car } = stage;
-    const phone = window.matchMedia("(pointer: coarse)").matches;
-    const fps = phone ? 30 : 60;
-    // 셔터가 열린 동안(한 장의 반)을 여러 번 나눠 그려 겹치면 빠른 것이 흐른다
-    const [steps, open] = phone ? [12, 6] : [14, 7];
     const back = { time: replay.time, look: replay.look, slow: replay.slow };
-    const short = $("#film-long input:checked").value === "short";
     this.busy(true);
     this.stopped = false;
     this.broken = null;
@@ -168,69 +171,34 @@ export class Film {
     stage.filming = true;
     const sheet = document.createElement("canvas");
     try {
-      const picture = (this.picture = await this.encoder(this.shape, fps, (phone ? 8 : 12) * 1e6));
-      if (this.stopped) return;
+      const way = handheld.matches ? PHONE : DESK;
+      const picture = (this.picture = await this.encoder(this.shape, way));
+      if (this.over) return;
       const { width, height } = Object.assign(sheet, { width: picture.width, height: picture.height });
-      replay.slow = false;
-      if (short) replay.look = "tv";
-      replay.window = null;
-      replay.frame = { width, height, top: 0, bottom: 0 };
-      const cuts = short ? highlights(replay) : [{ from: 0, to: replay.end }];
-      const total = cuts.reduce((sum, { from, to }) => sum + replay.lengthOf(from, to, 1 / fps), 0);
-      const seconds = total / fps;
-      const tape = window.OfflineAudioContext ? new Sound(null, { context: new OfflineAudioContext(1, Math.ceil(seconds * RATE), RATE), voice: car.spec.engine.voice, seconds }) : null;
-      this.monitor(true);
-      renderer.setPixelRatio(1);
-      renderer.setSize(width, height, false);
-      lens.radius = 0;
-      lens.nudge = null;
-      const crop = { x: 0, y: 0, width, height };
+      const { cuts, total } = this.script(way.fps, { width, height });
+      const seconds = total / way.fps;
+      const tape = window.OfflineAudioContext ? new Sound(null, { context: new OfflineAudioContext(1, Math.ceil(seconds * RATE), RATE), voice: stage.car.spec.engine.voice, seconds }) : null;
       const pen = sheet.getContext("2d", { alpha: false });
       let count = 0;
-      let shown = 0;
-      for (const { from, to } of cuts) {
+      for (const { from, frames } of cuts) {
         replay.seek(from);
         replay.playing = true;
         replay.step(0);
-        const frames = replay.lengthOf(from, to, 1 / fps);
         for (let i = 0; i < frames; i += 1) {
-          if (this.stopped || !this.on) return;
-          if (this.broken) throw this.broken;
-          lens.begin(width, height, crop, open);
-          const real = 1 / fps;
-          for (let k = 0; k < steps; k += 1) {
-            replay.playing = true; // 끝에 닿으면 저절로 멈추지만 영상은 남은 장을 마저 그린다
-            replay.step(real / steps);
-            if (k >= open) continue;
-            if (!k) {
-              stage.light();
-              car.gauges.show(replay.dash, { seated: stage.inside, now: (count / fps) * 1000 });
-              stage.rear.draw(stage.scene, car, stage.camera, stage.inside);
-            }
-            lens.focus.set(replay.body.x, replay.on.y + 0.6, replay.body.z);
-            lens.expose(1);
-          }
-          lens.develop();
-          pen.drawImage(renderer.domElement, 0, 0, width, height);
-          this.letter(pen, width, height, Math.min(1, (total - count) / (fps * 0.35)));
-          tape?.follow(player.heard, count / fps);
-          const image = new VideoFrame(sheet, { timestamp: Math.round((count / fps) * 1e6), duration: Math.round(1e6 / fps) });
-          picture.encoder.encode(image, { keyFrame: i === 0 || count % (fps * 2) === 0 });
-          image.close();
+          if (this.over) return;
+          this.expose(way, count / way.fps, width, height);
+          pen.drawImage(stage.renderer.domElement, 0, 0, width, height);
+          this.letter(pen, width, height, Math.min(1, (total - count) / (way.fps * 0.35)));
+          tape?.follow(replay.heard, count / way.fps);
+          await this.encode(sheet, count, way.fps, i === 0);
           count += 1;
-          while (picture.encoder.encodeQueueSize > 6 && !this.broken && !this.stopped) await new Promise((resolve) => setTimeout(resolve, 2));
-          if (performance.now() - shown > 60) {
-            shown = performance.now();
-            finder.progress((count / total) * 0.97);
-            go.textContent = `그만두기 ${Math.round((count / total) * 97)}%`;
-          }
+          this.report(count / total);
           await breathe();
         }
       }
       await picture.encoder.flush();
       const audio = await this.voice(tape).catch(() => null);
-      if (this.stopped || !this.on) return;
-      if (this.broken) throw this.broken;
+      if (this.over) return;
       await finder.show(mp4({ video: picture, audio, seconds }), `${this.subject.file}.mp4`);
       if (tape && !audio) finder.say("이 브라우저에서는 소리 없이 만들어요.");
     } catch (error) {
@@ -238,55 +206,101 @@ export class Film {
       console.error(error);
       finder.say("영상을 만들지 못했어요. 다른 브라우저에서 열어 보세요.");
     } finally {
-      this.shut();
-      lens.dispose();
-      Object.assign(replay, { frame: null, look: back.look, slow: back.slow });
-      this.busy(false);
-      this.monitor(false);
-      finder.progress(null);
-      stage.filming = false;
-      stage.ratio = 0; // 그림판을 화면 크기로 되돌린다
-      if (this.on) this.onShape();
-      if (player.on) {
-        replay.seek(back.time);
-        player.quiet(false);
-        player.toggle(this.on && !finder.file);
-      }
-      stage.wake();
+      sheet.width = sheet.height = 0;
+      this.restore(back);
     }
+  }
+
+  // 무엇을 몇 장 찍을지 정하고, 다시 보기와 그림판을 영상의 크기로 맞춘다
+  script(fps, size) {
+    const { replay } = this.player;
+    const { renderer } = this.stage;
+    const short = $("#film-long input:checked").value === "short";
+    replay.slow = false;
+    if (short) replay.look = "tv";
+    replay.window = null;
+    replay.frame = { ...size, top: 0, bottom: 0 };
+    this.monitor(true);
+    renderer.setPixelRatio(1);
+    renderer.setSize(size.width, size.height, false);
+    Object.assign(this.lens, { radius: 0, nudge: null });
+    const cuts = (short ? highlights(replay) : [{ from: 0, to: replay.end }]).map(({ from, to }) => ({ from, frames: replay.lengthOf(from, to, 1 / fps) }));
+    return { cuts, total: cuts.reduce((sum, { frames }) => sum + frames, 0) };
+  }
+
+  // 한 장을 찍는다. 셔터가 열린 동안만 그리고, 나머지 동안에는 시간만 흐른다
+  expose({ fps, steps, open }, now, width, height) {
+    const { lens, stage } = this;
+    const { replay } = this.player;
+    lens.begin(width, height, { x: 0, y: 0, width, height }, open);
+    for (let k = 0; k < steps; k += 1) {
+      replay.playing = true; // 끝에 닿으면 저절로 멈추지만 영상은 남은 장을 마저 그린다
+      replay.step(1 / fps / steps);
+      if (k >= open) continue;
+      if (!k) {
+        stage.light();
+        stage.car.gauges.show(replay.dash, { seated: stage.inside, now: now * 1000 });
+        stage.rear.draw(stage.scene, stage.car, stage.camera, stage.inside);
+      }
+      const { x, y, z } = replay.home;
+      lens.focus.set(x, y + 0.6, z);
+      lens.expose(1);
+    }
+    lens.develop();
+  }
+
+  // 압축할 것이 밀리면 기다린다
+  async encode(sheet, count, fps, first) {
+    const { encoder } = this.picture;
+    const image = new VideoFrame(sheet, { timestamp: Math.round((count / fps) * 1e6), duration: Math.round(1e6 / fps) });
+    encoder.encode(image, { keyFrame: first || count % (fps * 2) === 0 });
+    image.close();
+    while (encoder.encodeQueueSize > 6 && !this.broken && !this.stopped) await wait(2);
+  }
+
+  report(share) {
+    if (performance.now() - (this.told ?? 0) < 60) return;
+    this.told = performance.now();
+    this.finder.progress(share * 0.97);
+    this.go.textContent = `그만두기 ${Math.round(share * 97)}%`;
+  }
+
+  // 만들기 전으로 되돌린다
+  restore({ time, look, slow }) {
+    const { stage, player, finder } = this;
+    const { replay } = player;
+    this.shut();
+    this.lens.dispose();
+    Object.assign(replay, { frame: null, look, slow });
+    this.busy(false);
+    this.monitor(false);
+    finder.progress(null);
+    stage.filming = false;
+    stage.ratio = 0; // 그림판을 화면 크기로 되돌린다
+    if (this.on) this.onShape();
+    if (player.on) {
+      replay.seek(time);
+      player.quiet(false);
+      player.toggle(this.on && !finder.file);
+    }
+    stage.wake();
   }
 
   // 달린 시간과 속도, 차 이름, 모델을 만든 사람(CC BY)
   letter(pen, width, height, light) {
     const { replay } = this.player;
-    const unit = Math.min(width, height) / 100;
+    const { unit, shade, write, count } = inker(pen, width, height);
     const edge = unit * 5;
-    const shade = (from, to) => {
-      const wash = pen.createLinearGradient(0, from, 0, to);
-      wash.addColorStop(0, "rgb(8 10 12 / 0.5)");
-      wash.addColorStop(1, "rgb(8 10 12 / 0)");
-      pen.fillStyle = wash;
-      pen.fillRect(0, Math.min(from, to), width, Math.abs(to - from));
-    };
+    const [top, low] = [edge + unit * 7, height - edge];
+    const right = width - edge;
     shade(0, unit * 24);
     shade(height, height - unit * 18);
-    const write = (value, x, y, size, weight, align = "left", alpha = 1) => {
-      pen.font = `${weight} ${unit * size}px ${FONT}`;
-      pen.textAlign = align;
-      pen.globalAlpha = alpha;
-      pen.fillText(value, x, y);
-      pen.globalAlpha = 1;
-      return pen.measureText(value).width;
-    };
-    pen.fillStyle = "#fff";
-    pen.fontVariantNumeric = "tabular-nums";
-    const top = edge + unit * 7;
-    const wide = write(replay.total.toFixed(1), edge, top, 9, 600);
+    const wide = count(replay.total.toFixed(1), edge, top, 9, 600);
     write("초", edge + wide + unit * 1.2, top, 3.4, 400);
-    const kmh = write("km/h", width - edge, top, 3.4, 400, "right");
-    write(String(Math.round(replay.speed * 3.6)), width - edge - kmh - unit * 1.2, top, 9, 600, "right");
-    write(this.subject.name, edge, height - edge, 3.6, 600);
-    write(`3D 모델 ${this.subject.credit}, CC BY 4.0`, width - edge, height - edge, 2.2, 400, "right", 0.86);
+    const kmh = write("km/h", right, top, 3.4, 400, { align: "right" });
+    count(String(Math.round(replay.speed * 3.6)), right - kmh - unit * 1.2, top, 9, 600, { align: "right" });
+    write(this.subject.name, edge, low, 3.6, 600);
+    write(`3D 모델 ${this.subject.credit}, CC BY 4.0`, right, low, 2.2, 400, { align: "right", alpha: 0.86 });
     if (light < 1) {
       pen.fillStyle = `rgb(0 0 0 / ${1 - light})`;
       pen.fillRect(0, 0, width, height);

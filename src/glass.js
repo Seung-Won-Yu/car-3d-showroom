@@ -1,5 +1,6 @@
 // 젖은 노면과 바다: 거꾸로 비친 풍경을 작은 그림으로 먼저 그려 두고, 면이 세로로 번지게 읽는다.
-import { LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, SRGBColorSpace, Vector2, Vector4, WebGLRenderTarget } from "three";
+import { LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, Vector2, Vector4 } from "three";
+import { screenTarget } from "./target.js";
 
 const SHARE = 0.3; // 화면에 견준 그림의 크기
 const LAYER = 1; // 면에 비칠 것들이 든 층
@@ -44,8 +45,7 @@ export class Glass {
     this.camera.layers.set(LAYER);
     this.camera.matrixAutoUpdate = false;
     this.camera.matrixWorldAutoUpdate = false;
-    this.target = new WebGLRenderTarget(8, 8, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, colorSpace: SRGBColorSpace, internalFormat: "RGBA8" });
-    this.target.isXRRenderTarget = true; // 화면에 그릴 때와 같은 셰이더를 쓰게 한다
+    this.target = screenTarget(8, 8, { generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
     this.size = new Vector2();
     look.pool = { value: this.target.texture };
     look.glass = { value: new Matrix4() };

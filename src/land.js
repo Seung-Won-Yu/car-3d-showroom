@@ -17,10 +17,11 @@ import {
   Vector3,
 } from "three";
 import { Course } from "./course.js";
+import { HASH, STILL_VERTEX } from "./glsl.js";
 import { clamp, ease, mix, paced, smooth, wrap } from "./motion.js";
-import { routeOf } from "./route.js";
+import { aside, routeOf } from "./route.js";
 
-export const ACROSS = 9.6; // 그림자 그림이 덮는 너비의 절반(m)
+const ACROSS = 9.6; // 그림자 그림이 덮는 너비의 절반(m)
 export const vec = (...values) => `vec3(${values.map((v) => v.toFixed(4)).join(", ")})`;
 
 // ---- 모든 풍경이 같이 쓰는 셰이더 조각
@@ -49,6 +50,9 @@ export const airOf = ({ sun, mist, veil, light, reach = 330, lamps = "float lamp
     return smoothstep(1.6, 5.0, front) * exp(-side * side * 1.5) * exp(-up * up * (up > 0.0 ? 1.0 : 0.25)) / (1.0 + front * front / 420.0) + lamps(world);
   }
   ${tone}
+  ${HASH}
+  // 하늘은 띠가 지지 않게 아주 조금 흩뜨린다
+  vec4 heavenly(vec3 color) { return vec4(pow(max(color, 0.0), vec3(0.4545)), 1.0) * smoothstep(0.3, 0.95, level) + vec4(vec3(hash(gl_FragCoord.xy) - 0.5) / 255.0, 0.0); }
   vec4 finish(vec3 light, vec3 world) {
     vec3 ray = world - cameraPosition;
     vec3 color = mix(tone(light), mist(ray), veil(world, length(ray)));
@@ -74,6 +78,11 @@ const SINK = `
     at.z = back.z / back.w * at.w;
     return at;
   }`;
+
+// 길바닥에 미리 구운 빛. at은 길 위의 자리 [가운데에서 떨어진 거리, 온 거리]이고 lap(길의 길이)을 먼저 적어야 한다
+export const BAKED = `
+  uniform sampler2D shadow;
+  vec3 baked(vec2 at) { return texture2D(shadow, vec2(at.y / lap, 0.5 - at.x / ${(ACROSS * 2).toFixed(1)})).rgb; }`;
 
 // 해가 차에 가려 생기는 그림자. 차를 네 높이의 둥근 네모로 보고 겹친다.
 export const CAST = `
@@ -188,7 +197,6 @@ export const thingOf = (air, dress) => `
   }`;
 
 // ---- 전깃줄과 울타리 철사. 멀어지면 옅어진다
-const WIRE_VERTEX = "varying vec3 world; void main() { world = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }";
 const wireOf = (air) => `
   varying vec3 world;
   ${air}
@@ -209,12 +217,11 @@ async function speckle() {
     const next = random(seed);
     const grid = Float32Array.from({ length: cells * cells }, next);
     const out = new Float32Array(size * size);
-    const ease = (t) => t * t * (3 - 2 * t);
     for (let y = 0; y < size; y += 1) {
-      const v = (y / size) * cells, j = Math.floor(v), q = ease(v - j);
+      const v = (y / size) * cells, j = Math.floor(v), q = smooth(v - j, 0, 1);
       const [low, high] = [(j % cells) * cells, ((j + 1) % cells) * cells];
       for (let x = 0; x < size; x += 1) {
-        const u = (x / size) * cells, i = Math.floor(u), p = ease(u - i);
+        const u = (x / size) * cells, i = Math.floor(u), p = smooth(u - i, 0, 1);
         const k = (i + 1) % cells;
         out[y * size + x] = mix(mix(grid[low + i], grid[low + k], p), mix(grid[high + i], grid[high + k], p), q);
       }
@@ -363,7 +370,7 @@ export class Land extends Course {
   makeWires(rows) {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(Float32Array.from(rows, (v) => v / 50), 3));
-    return new LineSegments(geometry, this.shader(WIRE_VERTEX, wireOf(this.shaders.air), { transparent: true, premultipliedAlpha: true, depthWrite: false }));
+    return new LineSegments(geometry, this.shader(STILL_VERTEX, wireOf(this.shaders.air), { transparent: true, premultipliedAlpha: true, depthWrite: false }));
   }
 
   // 길을 따라 펴는 띠. sides는 왼쪽부터 [길 가운데에서 떨어진 거리, 길보다 높은 정도]
@@ -373,11 +380,12 @@ export class Land extends Course {
     const position = new Float32Array(points.length * sides.length * 3);
     const road = new Float32Array(position.length);
     const index = [];
-    points.forEach(({ x, y, z, heading, along, bend }, i) => {
+    points.forEach((point, i) => {
       sides.forEach(([side, up], k) => {
         const at = (i * sides.length + k) * 3;
-        position.set([x + Math.cos(heading) * side, y + up, z - Math.sin(heading) * side], at);
-        road.set([side, along, bend], at);
+        const [x, z] = aside(point, side);
+        position.set([x, point.y + up, z], at);
+        road.set([side, point.along, point.bend], at);
         if (!i || !k) return;
         const [a, b, c, d] = [at / 3 - sides.length - 1, at / 3 - sides.length, at / 3 - 1, at / 3];
         index.push(a, b, c, c, b, d);
@@ -447,7 +455,7 @@ export class Land extends Course {
   }
 
   // 카메라가 벽이나 비탈에 묻히지 않는 곳까지 당긴다. 당긴 만큼 화각을 넓혀 차의 크기는 그대로 둔다.
-  clear(look, widest = 78) {
+  clear = (look, widest = 78) => {
     const { az, pol, dist, x, y, z, fov } = look;
     const flat = dist * Math.sin(pol);
     let floor = 0;
@@ -465,7 +473,7 @@ export class Land extends Course {
     const wide = (Math.atan(Math.tan((fov * Math.PI) / 360) / t) * 360) / Math.PI;
     const low = (floor + 0.35 - y) / (dist * t); // 길바닥 아래로는 내려가지 않는다
     return { ...look, dist: dist * t, fov: Math.min(wide, widest), pol: Math.min(pol, Math.acos(clamp(low, -1, 0.9))) };
-  }
+  };
 
   // 벽은 넘어갈 수 없다. 닿았으면 밀어낼 방향과 깊이
   bump({ heading }, size, on) {

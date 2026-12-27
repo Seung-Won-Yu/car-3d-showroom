@@ -2,7 +2,8 @@
 import { BoxGeometry, CanvasTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, Vector3 } from "three";
 import { PAINT } from "./course.js";
 import { Glass, reflectOf, seen } from "./glass.js";
-import { ACROSS, airOf, Land, repeat, thingOf, vec } from "./land.js";
+import { haloVertex, STILL_VERTEX } from "./glsl.js";
+import { airOf, BAKED, Land, repeat, thingOf, vec } from "./land.js";
 import { ease, mix, smooth } from "./motion.js";
 import { Plume } from "./plume.js";
 import { routeOf } from "./route.js";
@@ -29,8 +30,7 @@ const airWith = (lamp) => airOf({
     float west = dot(normalize(ray.xz + 1e-5), vec2(-0.42, 0.907));
     vec3 day = mix(vec3(0.055, 0.090, 0.215), vec3(0.50, 0.200, 0.150), smoothstep(0.25, 1.0, west));
     return mix(day, vec3(0.0175, 0.0145, 0.0205), dark);
-  }
-  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }`,
+  }`,
   veil: "float veil(vec3 world, float far) { return 1.0 - exp(-pow(far / 380.0, 1.25)); }",
   light: `vec3 ambient(vec3 n) { return mix(mix(vec3(0.042, 0.046, 0.085), vec3(0.036, 0.029, 0.028), dark), mix(vec3(0.080, 0.135, 0.340), vec3(0.018, 0.020, 0.034), dark), n.y * 0.5 + 0.5); }
   vec3 sunny() { return ${lamp}; }
@@ -40,8 +40,8 @@ const AIR = airWith("LAMP * 1.9");
 
 // ---- 길
 const ROAD = `
-  varying vec3 world; uniform sampler2D shadow;
-  ${AIR} ${PAINT} ${reflectOf()}
+  varying vec3 world;
+  ${AIR} ${PAINT} ${BAKED} ${reflectOf()}
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
@@ -85,7 +85,7 @@ const ROAD = `
 
     // 물이 고인 자리는 거울처럼 매끈하고, 바퀴가 지나는 자리는 먼저 마른다
     float water = smoothstep(0.50, 0.66, wide.b * 0.5 + near.b * 0.32 + mid.g * 0.24 + smoothstep(${(half - 1.6).toFixed(1)}, ${(half + 0.4).toFixed(1)}, abs(at.x)) * 0.12 - worn * 0.03);
-    vec3 spill = texture2D(shadow, vec2(at.y / lap, 0.5 - at.x / ${(ACROSS * 2).toFixed(1)})).rgb;
+    vec3 spill = baked(at.xy);
     spill *= spill * ${PACK.toFixed(1)};
     float lamp = beam(world) * dark;
     color *= (1.0 - water * 0.55) * (ambient(vec3(0.0, 1.0, 0.0)) + spill * 1.15 + HEAD * lamp * 1.2);
@@ -98,8 +98,8 @@ const ROAD = `
 
 // ---- 보도: 연석, 점자 블록, 벽돌 깔린 바닥
 const WALK = `
-  varying vec3 at, world; uniform sampler2D shadow; uniform float lap;
-  ${AIR} ${reflectOf()}
+  varying vec3 at, world; uniform float lap;
+  ${AIR} ${BAKED} ${reflectOf()}
   float joint(vec2 p, vec2 size, float wide, out vec2 cell) {
     p /= size;
     p.x += mod(floor(p.y), 2.0) * 0.5;
@@ -133,7 +133,7 @@ const WALK = `
     color = mix(color, vec3(0.17, 0.168, 0.165) * (0.8 + hash(stone) * 0.25), kerb);
     gap = mix(gap, cut, kerb);
     color *= (1.0 - gap * 0.55) * (0.66 + fine.g * 0.38 + wide.g * 0.3);
-    vec3 spill = texture2D(shadow, vec2(at.y / lap, 0.5 - clamp(at.x, -9.3, 9.3) / ${(ACROSS * 2).toFixed(1)})).rgb;
+    vec3 spill = baked(vec2(clamp(at.x, -9.3, 9.3), at.y));
     spill *= spill * ${PACK.toFixed(1)};
     float flat_ = smoothstep(0.4, 0.8, n.y);
     color *= ambient(n) + spill * mix(0.55, 1.0, flat_) + HEAD * beam(world) * dark;
@@ -144,7 +144,6 @@ const WALK = `
   }`;
 
 // 건물 사이로 보이는 뒤쪽 바닥
-const PLAIN_VERTEX = "varying vec3 world; void main() { world = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }";
 const PLAIN = `
   varying vec3 world;
   ${AIR}
@@ -365,16 +364,6 @@ const SIGNAL = `
     float now = turn < 0.58 ? 2.0 : turn < 0.66 ? 1.0 : 0.0;
     return 1.0 - step(0.5, abs(now - which));
   }`;
-const HALO_VERTEX = `
-  attribute vec3 spot; attribute vec2 trait; varying vec3 world; varying vec2 at; varying float kind; uniform float time;
-  void main() {
-    vec3 eye = cameraPosition - spot;
-    vec3 side = normalize(vec3(eye.z, 0.0, -eye.x)), up = normalize(cross(normalize(eye), side));
-    at = position.xy * 2.0;
-    kind = trait.y;
-    world = spot + normalize(eye) * 0.7 + (side * position.x + up * position.y) * trait.x * (1.0 + 0.012 * length(eye));
-    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-  }`;
 const HALO = `
   varying vec3 world; varying vec2 at; varying float kind;
   ${AIR} ${SIGNAL}
@@ -462,8 +451,7 @@ const SKY = `
       vec3 lamp_ = mix(vec3(1.0, 0.74, 0.44), vec3(0.75, 0.88, 1.0), step(0.6, hash(vec2(block, 5.0)))) * on * 0.42;
       color = mix(color, mix(wall_ + lamp_ * step(up, crest - 0.004), haze, 0.62 - f * 0.17), solid);
     }
-    gl_FragColor = vec4(pow(max(color, 0.0), vec3(0.4545)), 1.0) * smoothstep(0.3, 0.95, level);
-    gl_FragColor.rgb += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+    gl_FragColor = heavenly(color);
   }`;
 
 // 나무 그림(tools/places/trees.py)에 놓인 차례: 가로수 둘, 화단의 덤불 둘
@@ -547,7 +535,7 @@ export class City extends Land {
   }
 
   makeHalos(rows) {
-    const mesh = new Mesh(instanced(new PlaneGeometry(1, 1), rows, [["spot", [50, 50, 50]], ["trait", [10, 1]]]), this.shader(HALO_VERTEX, HALO, ADDED));
+    const mesh = new Mesh(instanced(new PlaneGeometry(1, 1), rows, [["spot", [50, 50, 50]], ["trait", [10, 1]]]), this.shader(haloVertex(0.012), HALO, ADDED));
     mesh.renderOrder = 11;
     return mesh;
   }
@@ -561,7 +549,7 @@ export class City extends Land {
   }
 
   makePlain() {
-    const mesh = new Mesh(new PlaneGeometry(900, 1000).rotateX(-Math.PI / 2).translate(90, -0.25, 50), this.shader(PLAIN_VERTEX, PLAIN));
+    const mesh = new Mesh(new PlaneGeometry(900, 1000).rotateX(-Math.PI / 2).translate(90, -0.25, 50), this.shader(STILL_VERTEX, PLAIN));
     mesh.renderOrder = 3;
     return mesh;
   }

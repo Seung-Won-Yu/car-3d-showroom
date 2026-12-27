@@ -1,9 +1,8 @@
 // 다시 보기 화면: 멈추고, 원하는 때로 옮기고, 보는 자리를 바꾼다.
 import { exact } from "./board.js";
+import { $, press, put } from "./dom.js";
 import { Replay } from "./replay.js";
 
-const $ = (selector) => document.querySelector(selector);
-const put = (node, text) => node.textContent === text || (node.textContent = text);
 
 export class Player {
   // onClose: 닫을 때
@@ -64,7 +63,7 @@ export class Player {
   show() {
     const { replay, els } = this;
     put(els.play, replay.playing ? "멈춤" : replay.time >= replay.end ? "처음부터" : "재생");
-    els.slow.setAttribute("aria-pressed", String(replay.slow));
+    press(els.slow, replay.slow);
     this.tick();
   }
 
@@ -75,13 +74,7 @@ export class Player {
     put(els.speed, String(Math.round(replay.speed * 3.6)));
     if (document.activeElement !== at || replay.playing) at.value = Math.round((replay.time / replay.end) * at.max);
     this.mark();
-    this.cockpit.sound.follow(this.heard);
-  }
-
-  // 지금 들려야 하는 소리
-  get heard() {
-    const { engine, speed, slide, off, ear } = this.replay;
-    return { rpm: engine.rpm, redline: engine.redline, load: engine.load, speed, slide, off, seated: this.stage.inside, ear };
+    this.cockpit.sound.follow(replay.heard);
   }
 
   // 영상을 만드는 동안에는 소리를 내지 않는다

@@ -1,10 +1,12 @@
 // 시승 화면: 키보드와 터치 조작을 받고, 시간과 속도와 기록을 보여 준다.
-import { clamp, wrap } from "./motion.js";
 import { exact } from "./board.js";
+import { $, press, put } from "./dom.js";
 import { Drive } from "./drive.js";
+import { CONE, MISSED } from "./lap.js";
+import { clamp, wrap } from "./motion.js";
+import { aside } from "./route.js";
 import { Sound } from "./sound.js";
 
-const $ = (selector) => document.querySelector(selector);
 const KEYS = {
   ArrowUp: "gas", KeyW: "gas",
   ArrowDown: "brake", KeyS: "brake",
@@ -16,7 +18,6 @@ const KEYS = {
 const seconds = (value) => value.toFixed(1);
 const compare = (gap, who) => (Math.abs(gap) < 0.05 ? "지금 나란히 달려요" : `${who}보다 ${seconds(Math.abs(gap))}초 ${gap < 0 ? "빨라요" : "늦어요"}`);
 const ASTRAY = "길을 벗어났어요. 화살표 쪽으로 돌아와 주세요.";
-const put = (node, text) => node.textContent === text || (node.textContent = text);
 
 export class Cockpit {
   constructor(stage, calm, records, { listens, onLeave, onSeat, onAgain, onLap }) {
@@ -35,10 +36,10 @@ export class Cockpit {
     this.onAgain = () => (onAgain(), back());
     $("#again").addEventListener("click", this.onAgain);
     $("#cockpit").addEventListener("click", () => onSeat(!this.drive.cockpit));
-    $("#sound").setAttribute("aria-pressed", String(this.sound.on));
+    press($("#sound"), this.sound.on);
     $("#sound").addEventListener("click", () => {
       this.sound.set(!this.sound.on);
-      $("#sound").setAttribute("aria-pressed", String(this.sound.on));
+      press($("#sound"), this.sound.on);
       this.stage.wake();
       back();
     });
@@ -46,14 +47,9 @@ export class Cockpit {
     this.bindPad();
   }
 
-  // 떠나기 전에 꼭 있어야 하는 것
-  load() {
-    return this.stage.site.load(this.stage.car.spec);
-  }
-
   // 한가할 때 미리 해 두는 준비
   async prepare() {
-    await this.load();
+    await this.stage.site.load(this.stage.car.spec);
     await this.drive.prepare();
     await this.sound.prepare(this.stage.car.spec.engine.voice);
   }
@@ -91,7 +87,7 @@ export class Cockpit {
 
   sit(cockpit) {
     if (cockpit !== this.drive.cockpit) this.drive.sitIn(cockpit);
-    $("#cockpit").setAttribute("aria-pressed", String(cockpit));
+    press($("#cockpit"), cockpit);
     // 운전석에서는 룸미러와 겹치지 않는 쪽에 지도를 둔다.
     $("#map").dataset.side = cockpit && this.spec.views.interior.target[0] > 0 ? "left" : "right";
   }
@@ -134,7 +130,7 @@ export class Cockpit {
     } else if (type === "hit") {
       navigator.vibrate?.(18);
       sound.cone(drive.speed);
-      if (!drive.done) this.say(`고깔 ${drive.hits}개, ${drive.hits}초를 더해요.`);
+      if (!drive.done) this.say(`고깔 ${drive.hits}개, ${drive.hits * CONE}초를 더해요.`);
     } else if (type === "bump") {
       navigator.vibrate?.(40);
       sound.cone(9);
@@ -143,7 +139,7 @@ export class Cockpit {
     } else if (type === "on") {
       if (!this.result) this.say("", 0);
     } else if (type === "miss") {
-      if (!this.result) this.say(`게이트 ${detail}개를 지나쳐서 ${detail * 3}초를 더해요.`, 4);
+      if (!this.result) this.say(`게이트 ${detail}개를 지나쳐서 ${detail * MISSED}초를 더해요.`, 4);
     } else if (type === "gate") {
       sound.gate();
       if (this.result) return; // 한 바퀴 결과를 읽는 동안에는 덮어쓰지 않는다
@@ -170,7 +166,7 @@ export class Cockpit {
     const table = records.table(spec);
     const place = table.findIndex(({ kind }) => kind === "me") + 1;
     const news = !lap ? "" : !old ? "첫 기록이에요." : lap.time < old.time ? `${exact(old.time - lap.time)}초 빨라졌어요.` : `내 최고는 ${exact(old.time)}초예요.`;
-    const cost = [detail.missed && `게이트 ${detail.missed}개를 지나쳐 ${detail.missed * 3}초`, detail.hits && `고깔 ${detail.hits}개를 쳐서 ${detail.hits}초`].filter(Boolean);
+    const cost = [detail.missed && `게이트 ${detail.missed}개를 지나쳐 ${detail.missed * MISSED}초`, detail.hits && `고깔 ${detail.hits}개를 쳐서 ${detail.hits * CONE}초`].filter(Boolean);
     if (!lap) this.news = "이번 바퀴는 순위에 올리지 않았어요. 길을 따라 6분 안에 돌면 올라가요.";
     else this.news = `${news} ${table.length}개 기록 중 ${place}위예요.${cost.length ? ` ${cost.join(", ")}를 더했어요.` : ""}`;
     this.say(this.news, 0);
@@ -180,10 +176,9 @@ export class Cockpit {
 
   show() {
     const { drive, els } = this;
-    const { engine } = drive;
     this.moveMap();
     this.pointBack();
-    this.sound.follow({ rpm: engine.rpm, redline: engine.redline, load: engine.load, speed: drive.speed, slide: Math.max(drive.slide, drive.input.hand && drive.speed > 2 ? 0.6 : 0), off: drive.off, seated: drive.cockpit });
+    this.sound.follow(drive.heard);
     put(els.lap, drive.done ? exact(drive.total) : seconds(drive.total));
     put(els.speed, String(Math.round(drive.speed * 3.6)));
     const count = drive.course.gates.length;
@@ -231,9 +226,11 @@ export class Cockpit {
     if (ghost.at) this.els.ghost.setAttribute("transform", `translate(${-ghost.at.x} ${-ghost.at.z})`);
     if (gate === this.shownGate) return;
     this.shownGate = gate;
-    const { x, z, heading } = course.gates[gate];
-    const [dx, dz] = [Math.cos(heading) * 6, -Math.sin(heading) * 6];
-    for (const [name, value] of Object.entries({ x1: -x - dx, y1: -z - dz, x2: -x + dx, y2: -z + dz })) this.els.next.setAttribute(name, value);
+    [6, -6].forEach((across, i) => {
+      const [x, z] = aside(course.gates[gate], across);
+      this.els.next.setAttribute(`x${i + 1}`, -x);
+      this.els.next.setAttribute(`y${i + 1}`, -z);
+    });
   }
 
   // 길 밖에서는 길이 어느 쪽인지 화살표로 알려 준다. 화면 위쪽이 카메라가 보는 쪽이다.
@@ -321,7 +318,7 @@ export class Cockpit {
 
     for (const [id, name] of [["#pedal-gas", "gas"], ["#pedal-brake", "brake"], ["#pedal-hand", "hand"]]) {
       const pedal = $(id);
-      const press = (value) => {
+      const push = (value) => {
         this.touch[name] = value;
         if (value) pedal.dataset.on = "";
         else delete pedal.dataset.on;
@@ -329,10 +326,10 @@ export class Cockpit {
       };
       pedal.addEventListener("pointerdown", (event) => {
         pedal.setPointerCapture(event.pointerId);
-        press(1);
+        push(1);
       });
-      pedal.addEventListener("pointerup", () => press(0));
-      pedal.addEventListener("pointercancel", () => press(0));
+      pedal.addEventListener("pointerup", () => push(0));
+      pedal.addEventListener("pointercancel", () => push(0));
     }
   }
 }

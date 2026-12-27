@@ -6,9 +6,11 @@ export const TICKS = 120; // 1초에 물리를 계산하는 횟수. 시간은 �
 const GAP = 48; // 자리를 적는 간격(틱)
 const EVERY = GAP / TICKS;
 const GRAIN = [0.05, 0.05, 0.012]; // 자리와 방향을 이만큼 단위로 줄여 적는다(m, m, 라디안)
+export const CONE = 1; // 고깔 하나에 더하는 시간(초)
+export const MISSED = 3; // 지나친 게이트 하나에 더하는 시간. 질러가는 것보다 늘 손해다
 const VERSION = 1;
 const LONGEST = 1023; // 링크에 담는 자리의 수. 7분쯤이다
-export const NAME = 10; // 이름의 가장 긴 글자 수
+const NAME = 10; // 이름의 가장 긴 글자 수
 
 // ---- 자리 적기
 
@@ -24,6 +26,9 @@ export class Trail {
     this.next += 1;
   }
 }
+
+// 더한 시간을 뺀, 실제로 달린 시간(초)
+export const ranOf = ({ time, hits, missed }) => time - hits * CONE - missed * MISSED;
 
 // 끝까지 달리는 데 걸리는 시간(초)
 export const lasts = (path) => (path.length / 3 - 1) * EVERY;
@@ -181,8 +186,9 @@ export function unpack(text, route, top) {
 }
 
 // 출발선에 서 있다가 길을 따라 한 바퀴를 돌았고, 그 차로 낼 수 있는 속도였는지 본다.
-function prove({ time, hits, missed, splits, path }, route, top) {
-  const ran = time - hits - missed * 3;
+function prove(lap, route, top) {
+  const { time, splits, path } = lap;
+  const ran = ranOf(lap);
   if (Math.abs(splits.at(-1) - time) > 0.02 || path.length < 60 || Math.abs(lasts(path) - ran - 1) > 2) throw new Error("시간이 맞지 않는다");
   let gone = 0;
   let from = 0;

@@ -8,7 +8,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 
-from ground import ALONG, BEND, COS, COUNT, EDGE, LENGTH, RX, RY, RZ, SIN, Ground, plan, road_height, smooth
+from ground import ALONG, COS, COUNT, EDGE, LENGTH, RX, RY, RZ, SIN, Ground, plan, road_height, smooth
 
 FIR, PINE, LARCH, MAPLE, REED, SCRUB = range(6)
 LOW = -46  # 이보다 낮은 땅은 구름에 묻혀 보이지 않는다

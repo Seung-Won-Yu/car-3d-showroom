@@ -1,5 +1,5 @@
 // 카메라 하나를 스프링으로 움직인다. 입력을 잠그는 구간이 없어서 이동 중에도 언제든 방향을 바꿀 수 있다.
-import { clamp, moving, spring, wrap } from "./motion.js";
+import { clamp, ease, moving, spring, wrap } from "./motion.js";
 
 const KEYS = ["az", "pol", "dist", "x", "y", "z", "fov", "shift", "slide"];
 
@@ -162,7 +162,7 @@ export class Rig {
 
     const spinning = this.spinOn && this.view.spin;
     const rest = this.dragging || performance.now() < this.quietUntil;
-    this.spinSpeed += ((spinning && !rest ? 0.27 : 0) - this.spinSpeed) * (1 - Math.exp(-2.6 * dt));
+    this.spinSpeed += ((spinning && !rest ? 0.27 : 0) - this.spinSpeed) * ease(2.6, dt);
     if (Math.abs(this.spinSpeed) > 1e-4) {
       this.now.az += this.spinSpeed * dt;
       this.goal.az += this.spinSpeed * dt;
@@ -189,6 +189,6 @@ export class Rig {
     const { home, now } = this;
     const sin = Math.sin(home.heading), cos = Math.cos(home.heading);
     const look = { ...now, az: now.az + home.heading, x: home.x + now.x * cos + now.z * sin, y: home.y + now.y, z: home.z - now.x * sin + now.z * cos };
-    aim(this.camera, this.clear ? this.clear(look) : look, this.frame);
+    aim(this.camera, this.clear ? this.clear(look, this.view.widest) : look, this.frame);
   }
 }

@@ -1,21 +1,17 @@
 // 사진 화면: 차 둘레를 돌며 구도를 잡고, 렌즈와 흐림을 고르고, 찍어서 저장한다.
-import { FONT } from "./finder.js";
-import { Lens } from "./lens.js";
+import { $, handheld } from "./dom.js";
+import { inker } from "./finder.js";
 import { clamp } from "./motion.js";
 
-const $ = (selector) => document.querySelector(selector);
 const MM = [24, 135]; // 렌즈의 초점거리. 36mm 필름 기준
-export const WIDEST = 125; // 24mm로 세로 화면 전체를 볼 때의 화각
-const VIEW = { target: [0, 0.55, 0], zoom: [0.4, 1.8], polRange: [0.5, 1.57], fov: 40, spin: false };
+const VIEW = { target: [0, 0.55, 0], zoom: [0.4, 1.8], polRange: [0.5, 1.57], fov: 40, spin: false, widest: 125 }; // 24mm로 세로 화면 전체를 볼 때의 화각까지
 const OPEN = 0.13; // 흐림을 끝까지 올렸을 때 렌즈의 반지름(m)
 const SHUTTER = 0.2; // 속도감을 끝까지 올렸을 때 셔터가 열려 있는 시간(초)
 
 export class Photo {
-  constructor(stage, calm, finder) {
-    Object.assign(this, { stage, calm, finder });
-    this.lens = new Lens(stage);
+  constructor(stage, calm, finder, lens) {
+    Object.assign(this, { stage, calm, finder, lens });
     this.on = false;
-    this.widest = WIDEST;
     this.values = { mm: 50, blur: 0.42, rush: 0.45 };
     this.shape = [4, 5];
     this.els = { dot: $("#focus"), shutter: $("#shutter"), rush: $("#photo-rush").parentElement, aim: $("#photo-aim"), dark: $("#photo-dark") };
@@ -29,10 +25,9 @@ export class Photo {
         this.again();
       });
     }
-    $("#photo-shape").addEventListener("change", (event) => {
-      this.shape = event.target.value.split(":").map(Number);
+    finder.shapes("#photo-shape", (shape) => {
+      this.shape = shape;
       this.onShape();
-      this.zoom();
     });
     this.els.shutter.addEventListener("click", () => this.shoot());
   }
@@ -66,9 +61,12 @@ export class Photo {
   // 찍을 네모를 놓고, 차가 그 안에 들어오게 하는 화면 크기를 돌려준다
   fit(area, gap) {
     const frame = this.finder.fit(area, this.shape, gap);
-    this.crop = this.finder.crop;
     this.zoom();
     return frame;
+  }
+
+  get crop() {
+    return this.finder.crop;
   }
 
   // 초점거리를 화면 전체의 화각으로 바꾼다
@@ -201,7 +199,7 @@ export class Photo {
     if (this.busy || this.finder.file) return;
     const { lens, stage, finder } = this;
     const [w, h] = this.shape;
-    const phone = window.matchMedia("(pointer: coarse)").matches;
+    const phone = handheld.matches;
     const area = phone ? 3.3e6 : 5.8e6;
     const unit = Math.sqrt(area / (w * h));
     const [width, height] = [Math.round((unit * w) / 2) * 2, Math.round((unit * h) / 2) * 2];
@@ -247,21 +245,11 @@ export class Photo {
   // 모델을 만든 사람과 사용 조건을 사진에도 남긴다(CC BY)
   sign(canvas) {
     const { width, height } = canvas;
-    const pen = canvas.getContext("2d");
-    const unit = Math.min(width, height) / 100;
-    const shade = pen.createLinearGradient(0, height - unit * 14, 0, height);
-    shade.addColorStop(0, "rgb(8 10 12 / 0)");
-    shade.addColorStop(1, "rgb(8 10 12 / 0.5)");
-    pen.fillStyle = shade;
-    pen.fillRect(0, height - unit * 14, width, unit * 14);
-    pen.textBaseline = "alphabetic";
-    pen.fillStyle = "#fff";
-    pen.font = `600 ${unit * 2.5}px ${FONT}`;
-    pen.fillText(this.subject.name, unit * 3.6, height - unit * 3.8);
-    pen.textAlign = "right";
-    pen.globalAlpha = 0.86;
-    pen.font = `400 ${unit * 1.75}px ${FONT}`;
-    pen.fillText(`3D 모델 ${this.subject.credit}, CC BY 4.0`, width - unit * 3.6, height - unit * 3.8);
+    const { unit, shade, write } = inker(canvas.getContext("2d"), width, height);
+    const [edge, low] = [unit * 3.6, height - unit * 3.8];
+    shade(height, height - unit * 14);
+    write(this.subject.name, edge, low, 2.5, 600);
+    write(`3D 모델 ${this.subject.credit}, CC BY 4.0`, width - edge, low, 1.75, 400, { align: "right", alpha: 0.86 });
   }
 
   retake() {

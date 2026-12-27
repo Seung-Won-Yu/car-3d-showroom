@@ -3,16 +3,14 @@ import { Quaternion, Vector3 } from "three";
 import { steerAlong } from "./autopilot.js";
 import { Engine } from "./engine.js";
 import { Ghost } from "./ghost.js";
-import { TICKS, Trail } from "./lap.js";
+import { CONE, MISSED, TICKS, Trail } from "./lap.js";
 import { clamp, ease, mix, smooth, spring, wrap } from "./motion.js";
 import { aim } from "./rig.js";
 
 const STEP = 1 / TICKS; // 물리는 화면 주사율과 상관없이 늘 같은 간격으로 계산한다
 const PAST = 1.3; // 한 바퀴를 마친 뒤 결과를 보여 주기까지(초). 결승선을 지나 멀어지는 차를 본다
 const BACK = 5; // 후진할 때 낼 수 있는 속도(m/s)
-const LOCK = 0.58; // 앞바퀴가 꺾이는 최대 각도
-const CONE = 1; // 고깔 하나에 더하는 시간(초)
-const MISSED = 3; // 지나친 게이트 하나에 더하는 시간. 질러가는 것보다 늘 손해다
+export const LOCK = 0.58; // 앞바퀴가 꺾이는 최대 각도
 const OFF = 0.7; // 길 끝에서 이만큼 벗어나면 길 밖이다(m)
 const GRAVITY = 9.81;
 const ROUGH = { pace: 9, drag: 1.3, grip: 0.62 }; // 길 밖: 이 속도까지는 갈 수 있고, 그 위로는 속도가 빠르게 준다
@@ -125,6 +123,28 @@ export class Drive {
     return Math.hypot(this.body.ahead, this.body.across);
   }
 
+  // 차가 있는 자리와 보는 쪽
+  get home() {
+    const { body, on } = this;
+    return { x: body.x, y: on.y, z: body.z, heading: body.heading };
+  }
+
+  // 길 끝에서 벗어났는지
+  get astray() {
+    return this.on.away > this.course.route.half + OFF;
+  }
+
+  // 타이어가 끌리는 정도. 손브레이크로 바퀴가 잠겨도 끌린다
+  get skid() {
+    return Math.max(this.slide, this.input.hand && this.speed > 2 ? 0.6 : 0);
+  }
+
+  // 지금 들려야 하는 소리
+  get heard() {
+    const { engine, speed, skid, off, ear } = this;
+    return { rpm: engine.rpm, redline: engine.redline, load: engine.load, speed, slide: skid, off, seated: this.stage.inside, ear };
+  }
+
   // 계기판에 보여 줄 값
   get dash() {
     const { engine, body, course } = this;
@@ -207,8 +227,7 @@ export class Drive {
     car.lean(this.push.along * still, this.push.across * still, dt, this.feel.soft * 1.15);
     car.stepDoors(dt, this.calm.matches);
 
-    const locked = this.input.hand && this.speed > 2 ? 0.6 : 0;
-    const strength = this.off ? 0 : Math.max(this.slide, locked) * 0.5;
+    const strength = this.off ? 0 : this.skid * 0.5;
     const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
     [1, -1].forEach((side, which) => {
       if (strength < 0.08 || this.speed < 2) return this.course.lift(which);
@@ -283,7 +302,7 @@ export class Drive {
   // 길 위에 있는지 살핀다. 게이트를 지나쳤으면 시간을 더하고 다음 게이트로 넘어가서, 되돌아갈 일이 없다.
   watch(dt) {
     const { course, body, on } = this;
-    const off = on.away > course.route.half + OFF;
+    const off = this.astray;
     this.back = off ? Math.atan2(on.x - body.x, on.z - body.z) : null;
     if (off !== this.off) {
       this.off = off;
@@ -322,7 +341,7 @@ export class Drive {
   // ---- 매 프레임. 서 있고 움직이는 것이 없으면 false
 
   step(dt) {
-    const { body, input, course, stage } = this;
+    const { body, input } = this;
     const pressed = Boolean(input.gas || input.brake || input.hand || input.steer);
     // 뒤로 물러나도 시계는 간다.
     if (!this.running && !this.done && (input.gas || this.speed > 0.3)) this.running = true;
@@ -337,13 +356,20 @@ export class Drive {
     this.watch(dt);
     this.seat(dt);
     this.brake += ((body.ahead > 0.2 && (input.brake || input.hand) ? 1 : 0) - this.brake) * ease(24, dt);
-    const dark = smooth(stage.now.dark, 0.3, 1);
-    const floor = course.step(dt, { ...body, dark, on: this.on, calm: this.calm.matches });
-    this.ghost.follow(this.rival?.path, this.running ? this.time : 0, body, course.place.deep ? 1 : dark, course);
+    const floor = this.scenery(dt, this.running ? this.time : 0);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     const looking = this.shown ? this.salute(dt) : this.cockpit ? this.sit(dt) : this.done ? this.wave(dt) : this.follow(dt);
     this.onEvent("frame");
     return pressed || this.running || this.revving || this.speed > 0.01 || floor || looking || this.shake > 0 || this.brake > 0.01;
+  }
+
+  // 길 위의 것들과 유령차를 움직인다. 아직 움직이는 것이 있으면 true
+  scenery(dt, time) {
+    const { body, course, stage } = this;
+    const dark = smooth(stage.now.dark, 0.3, 1);
+    const alive = course.step(dt, { ...body, dark, on: this.on, calm: this.calm.matches });
+    this.ghost.follow(this.rival?.path, time, body, course.place.deep ? 1 : dark, course);
+    return alive;
   }
 
   // ---- 카메라
@@ -412,9 +438,9 @@ export class Drive {
 
   // 결과를 보여 주는 동안에는 선 차를 둘러본다. 카메라는 전시할 때 쓰는 것과 같다.
   salute(dt) {
-    const { body, on, course, stage } = this;
-    stage.rig.move({ x: body.x, y: on.y, z: body.z, heading: body.heading }, (look) => course.clear(look, stage.lens?.widest));
-    return stage.rig.step(dt);
+    const { rig } = this.stage;
+    rig.move(this.home, this.course.clear);
+    return rig.step(dt);
   }
 
   sit(dt) {

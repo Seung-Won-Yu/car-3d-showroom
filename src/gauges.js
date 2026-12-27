@@ -1,9 +1,9 @@
 // 계기판: 모델 안의 화면에 속도와 지도를 그리고, 바늘을 돌린다.
 import { CanvasTexture, BufferAttribute, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from "three";
+import { FONT } from "./dom.js";
 import { routeOf } from "./route.js";
 
 const DEG = Math.PI / 180;
-const FONT = 'Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif';
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 const turn = new Quaternion();

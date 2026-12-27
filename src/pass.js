@@ -1,9 +1,9 @@
 // 산길: 운해 위로 난 가을 아침 길. 911이 달린다.
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, Vector3 } from "three";
 import { PAINT } from "./course.js";
-import { ACROSS, airOf, CAST, Land } from "./land.js";
+import { airOf, BAKED, CAST, Land } from "./land.js";
 import { smooth } from "./motion.js";
-import { routeOf } from "./route.js";
+import { aside, routeOf } from "./route.js";
 
 const SUN = new Vector3(-0.77, Math.tan((26 * Math.PI) / 180), 0.64).normalize(); // 그림자를 구운 해의 방향(tools/places/pass.py)과 같다
 const RAIL = 0.78; // 길 끝에서 가드레일까지(m)
@@ -67,8 +67,8 @@ const LAND = `
 
 // ---- 길
 const ROAD = `
-  varying vec3 world; uniform sampler2D shadow;
-  ${AIR} ${CAST} ${PAINT}
+  varying vec3 world; 
+  ${AIR} ${CAST} ${PAINT} ${BAKED}
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
@@ -98,7 +98,7 @@ const ROAD = `
     float leaf = smoothstep(0.86, 0.9, texture2D(grain, world.xz * 0.31 + 0.3).r + smoothstep(1.4, 4.2, abs(at.x) + (wide.b - 0.5) * 3.0) * 0.13 - worn * 0.05) * smoothstep(34.0, 9.0, far);
     color = mix(color, mix(vec3(0.34, 0.13, 0.03), vec3(0.42, 0.26, 0.05), fine.b), leaf * 0.8);
 
-    float sun = texture2D(shadow, vec2(at.y / lap, 0.5 - at.x / ${(ACROSS * 2).toFixed(1)})).r * unshaded(world);
+    float sun = baked(at.xy).r * unshaded(world);
     float lamp = beam(world) * dark;
     vec3 light = ambient(vec3(0.0, 1.0, 0.0)) * (0.8 + 0.2 * sun) + sunny() * sun * SUN.y + HEAD * lamp;
     color *= light;
@@ -115,13 +115,13 @@ const STEEL_VERTEX = `
   attribute vec3 paint, spot; varying vec3 world, turned, kind; varying vec2 place;
   void main() { world = position; turned = normal; kind = paint; place = spot.xy; gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0); }`;
 const STEEL_FRAGMENT = `
-  varying vec3 world, turned, kind; varying vec2 place; uniform sampler2D shadow; uniform float lap;
-  ${AIR}
+  varying vec3 world, turned, kind; varying vec2 place; uniform float lap;
+  ${AIR} ${BAKED}
   void main() {
     vec3 ray = normalize(world - cameraPosition);
     vec3 n = normalize(turned);
     if (dot(n, ray) > 0.0) n = -n;
-    float sun = texture2D(shadow, vec2(place.y / lap, 0.5 - place.x / ${(ACROSS * 2).toFixed(1)})).r;
+    float sun = baked(place).r;
     float lamp = beam(world) * dark;
     float dirt = texture2D(grain, vec2(place.y / lap * round(lap / 17.0), world.y * 0.4)).g;
     vec3 bounce = reflect(ray, n);
@@ -190,8 +190,7 @@ const SKY = `
       vec3 cloud = mix(haze * 0.7, haze * 1.2 + 0.03 * (1.0 - dark), smoothstep(0.3, 0.68, puff));
       color = mix(color, mix(haze, cloud, reach), smoothstep(0.012, -0.012, up));
     }
-    gl_FragColor = vec4(pow(max(color, 0.0), vec3(0.4545)), 1.0) * smoothstep(0.3, 0.95, level);
-    gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+    gl_FragColor = heavenly(color);
   }`;
 
 // 나무 그림(tools/places/trees.py)에 놓인 차례: 전나무, 소나무, 낙엽송, 단풍, 억새, 덤불
@@ -223,8 +222,9 @@ export class Pass extends Land {
     const count = line.length;
     const position = [], normal = [], paint = [], spot = [], index = [];
     const at = (i, across, up) => {
-      const { x, y, z, heading } = line[i % count];
-      return [x + Math.cos(heading) * across, y + up, z - Math.sin(heading) * across];
+      const point = line[i % count];
+      const [x, z] = aside(point, across);
+      return [x, point.y + up, z];
     };
     const point = (place, n, kind, i, across) => {
       position.push(...place);

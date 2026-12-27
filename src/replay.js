@@ -1,8 +1,8 @@
 // 다시 보기: 기록이 지나간 길을 차가 그대로 다시 달린다. 속도, 핸들, 차체 기울기, 브레이크등은 자리와 방향에서 되살린다.
 import { Vector3 } from "three";
-import { Drive } from "./drive.js";
-import { along, lasts } from "./lap.js";
-import { clamp, ease, mix, smooth } from "./motion.js";
+import { Drive, LOCK } from "./drive.js";
+import { along, lasts, ranOf } from "./lap.js";
+import { clamp, ease, mix } from "./motion.js";
 import { frame, plan } from "./shots.js";
 
 const SLOW = 0.25; // 느리게 볼 때의 빠르기
@@ -14,7 +14,7 @@ export class Replay extends Drive {
     super(stage, calm, onEvent);
     this.ghost = ghost;
     this.aimed = new Vector3();
-    this.ear = { level: 1, pitch: 1 }; // 카메라에서 들리는 크기와 높이
+    this.ear = { level: 1, pitch: 1 }; // 카메라에서 들리는 크기와 높이. 직접 달릴 때는 늘 차 곁이라 정하지 않는다
   }
 
   // lap: 볼 기록, rival: 함께 달리는 유령차의 기록
@@ -24,7 +24,7 @@ export class Replay extends Drive {
     this.now.slide = 0;
     this.lap = lap;
     this.rival = rival;
-    this.ran = lap.time - lap.hits - lap.missed * 3;
+    this.ran = ranOf(lap);
     this.end = lasts(lap.path);
     this.shots = plan(this.course, lap.path, this.ran);
     this.look = LOOKS.includes(look) ? look : "tv";
@@ -133,12 +133,12 @@ export class Replay extends Drive {
     const pull = dt && !this.jumped ? (ahead - body.ahead) / dt : 0;
     Object.assign(body, { x: at.x, z: at.z, heading: at.heading, ahead, across, spin: at.spin, rolled: body.rolled + ahead * dt });
     // 앞바퀴는 앞 차축이 실제로 가는 쪽을 본다. 미끄러질 때는 저절로 반대로 꺾인다
-    const steer = Math.abs(ahead) > 0.8 ? clamp(Math.atan2(across + at.spin * front, Math.abs(ahead)), -0.58, 0.58) : 0;
+    const steer = Math.abs(ahead) > 0.8 ? clamp(Math.atan2(across + at.spin * front, Math.abs(ahead)), -LOCK, LOCK) : 0;
     body.steer = this.jumped ? steer : mix(body.steer, steer, ease(18, dt));
     this.vx = at.vx;
     this.vz = at.vz;
     this.on = course.route.find(at.x, at.z, this.jumped ? undefined : this.on.index);
-    this.off = this.on.away > course.route.half + 0.7;
+    this.off = this.astray;
     this.push.along += (pull - this.push.along) * ease(9, dt);
     this.push.across += (at.spin * ahead - this.push.across) * ease(12, dt);
     this.slide = clamp((Math.abs(across + at.spin * rear) - 0.7) / 3, 0, 1);
@@ -158,16 +158,14 @@ export class Replay extends Drive {
   }
 
   step(real) {
-    const { body, course, stage } = this;
+    const { body, stage } = this;
     const dt = this.playing ? real * this.rate : 0;
     this.time = Math.min(this.end, this.time + dt);
     const jumped = this.jumped;
     if (dt || jumped) this.pose(this.time, dt);
     this.seat(dt);
     this.brake += (this.input.brake - this.brake) * ease(24, dt);
-    const dark = smooth(stage.now.dark, 0.3, 1);
-    const floor = course.step(dt, { ...body, dark, on: this.on, calm: this.calm.matches });
-    this.ghost.follow(this.rival?.path, this.time, body, course.place.deep ? 1 : dark, course);
+    const floor = this.scenery(dt, this.time);
     this.film(real, dt, jumped);
     if (this.shot?.kind !== "seat") this.ghost.clear(stage.camera.position, body, this.held || ["side", "chase"].includes(this.shot.kind));
     this.jumped = false;
@@ -182,12 +180,12 @@ export class Replay extends Drive {
   // ---- 카메라
 
   film(real, dt, jumped) {
-    const { stage, time } = this;
     this.shoot(real, dt, jumped);
     // 고른 네모 안이 영상의 구도가 되게 화면을 넓혀 그린다
     if (!this.window || this.still || this.held) return;
+    const { camera } = this.stage;
     const { x, y, width, height, full } = this.window;
-    stage.camera.setViewOffset(width, height, -x, stage.camera.view.offsetY - y, full.width, full.height);
+    camera.setViewOffset(width, height, -x, camera.view.offsetY - y, full.width, full.height);
   }
 
   shoot(real, dt, jumped) {
@@ -215,8 +213,8 @@ export class Replay extends Drive {
       return this.hear(null, dt);
     }
     const { camera } = stage;
-    const { body, on, car } = this;
-    const see = frame(shot, this.course, { x: body.x, y: on.y, z: body.z, heading: body.heading, along: on.along, across: on.across, size: car.spec.size, axles: car.axles }, this.frame);
+    const { on, car } = this;
+    const see = frame(shot, this.course, { ...this.home, along: on.along, across: on.across, size: car.spec.size, axles: car.axles }, this.frame);
     // 사람이 돌리는 카메라처럼 조금 늦게 따라간다
     const pull = cut || !see.pan ? 1 : ease(see.pan, Math.max(dt, 1e-4));
     this.aimed.lerp(see.at, pull);

@@ -1,20 +1,21 @@
 // 다시 보기의 카메라 자리. 한 바퀴를 미리 훑어 어느 때에 어느 카메라로 볼지 정해 둔다.
 import { along, lasts } from "./lap.js";
 import { clamp, mix, wrap } from "./motion.js";
+import { aside } from "./route.js";
 
 const ORDER = ["side", "lead", "side", "wheel", "side", "crane", "side", "seat", "side", "chase"];
 const HOLD = { lead: 3.2, wheel: 2.8, crane: 3.6, seat: 3.4, chase: 3 }; // 한 번에 보여 주는 시간(초)
 const LONGEST = 5.2; // 길가 카메라가 한 번에 따라가는 시간
 
 // 길을 따라 along만큼 간 곳에서 왼쪽으로 across, 위로 up만큼 떨어진 자리
-export function place({ line, length }, distance, across, up) {
+function place({ line, length }, distance, across, up) {
   const count = line.length;
   const at = (((distance / length) * count) % count + count) % count;
   const a = line[Math.floor(at)];
   const b = line[(Math.floor(at) + 1) % count];
   const t = at % 1;
-  const heading = a.heading + wrap(b.heading - a.heading) * t;
-  return { x: mix(a.x, b.x, t) + Math.cos(heading) * across, y: mix(a.y, b.y, t) + up, z: mix(a.z, b.z, t) - Math.sin(heading) * across, heading };
+  const [x, z] = aside({ x: mix(a.x, b.x, t), z: mix(a.z, b.z, t), heading: a.heading + wrap(b.heading - a.heading) * t }, across);
+  return { x, y: mix(a.y, b.y, t) + up, z };
 }
 
 // 카메라에서 차까지 벽이나 비탈, 언덕마루에 가리지 않는지
@@ -72,7 +73,7 @@ export function plan(course, path, ran) {
     shots.push({ ...found, from, to, side: -Math.sign(route.find(x, z).across) || 1 });
   }
   shots.at(-1).to = last;
-  shots.push({ kind: "side", from: last, to: end, eye: place(route, 11, route.half * 0.55, 0.7), final: true });
+  shots.push({ kind: "side", from: last, to: end, eye: place(route, 11, route.half * 0.55, 0.7) });
   return shots;
 }
 

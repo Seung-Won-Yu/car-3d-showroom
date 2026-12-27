@@ -1,10 +1,10 @@
 // 황무지: 해가 기울 무렵 붉은 흙 위로 곧게 난 낡은 포장길. 팰컨이 달린다.
 import { BoxGeometry, DoubleSide, Mesh, Vector3 } from "three";
 import { PAINT } from "./course.js";
-import { ACROSS, airOf, CAST, Land, repeat, thingOf } from "./land.js";
+import { airOf, BAKED, CAST, Land, repeat, thingOf } from "./land.js";
 import { smooth } from "./motion.js";
 import { Plume } from "./plume.js";
-import { routeOf } from "./route.js";
+import { aside, routeOf } from "./route.js";
 
 const SUN = new Vector3(0.88, Math.tan((21 * Math.PI) / 180), 0.47).normalize(); // 그림자를 구운 해의 방향(tools/places/dust.py)과 같다
 const BANK = 9.9; // 길가의 흙둑
@@ -71,8 +71,8 @@ const LAND = `
 
 // ---- 길: 햇볕에 바랜 포장 위로 붉은 흙이 밀려와 있다
 const ROAD = `
-  varying vec3 world; uniform sampler2D shadow;
-  ${AIR} ${CAST} ${PAINT}
+  varying vec3 world; 
+  ${AIR} ${CAST} ${PAINT} ${BAKED}
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
@@ -101,7 +101,7 @@ const ROAD = `
     float film = (0.16 + 0.34 * smoothstep(0.4, 0.75, wide.b)) * (1.0 - worn * 0.6);
     color = mix(color, verge(world.xz), max(film, dust));
 
-    float sun = texture2D(shadow, vec2(at.y / lap, 0.5 - at.x / ${(ACROSS * 2).toFixed(1)})).r * unshaded(world);
+    float sun = baked(at.xy).r * unshaded(world);
     float lamp = beam(world) * dark;
     vec3 n = normalize(vec3((fine.r - 0.5) * 0.3 * close, 1.0, (fine.g - 0.5) * 0.3 * close));
     color *= ambient(n) * (0.8 + 0.2 * sun) + sunny() * sun * max(0.0, dot(n, SUN)) + HEAD * lamp;
@@ -193,8 +193,7 @@ const SKY = `
       vec3 plain = earth(spot.xz, reach) * (ambient(vec3(0.0, 1.0, 0.0)) + sunny() * SUN.y);
       color = mix(color, mix(plain, haze, veil(spot, reach)), smoothstep(0.002, -0.001, up));
     }
-    gl_FragColor = vec4(pow(max(color, 0.0), vec3(0.4545)), 1.0) * smoothstep(0.3, 0.95, level);
-    gl_FragColor.rgb += (speck(gl_FragCoord.xy) - 0.5) / 255.0;
+    gl_FragColor = heavenly(color);
   }`;
 
 // 나무 그림(tools/places/trees.py)에 놓인 차례: 유칼립투스, 말라 죽은 나무, 아카시아, 덤불, 가시 풀, 마른 풀
@@ -246,8 +245,11 @@ export class Dust extends Land {
     const count = Math.round(route.length / POST.gap);
     const roots = [];
     for (let i = 0; i < count; i += 1) {
-      const { x, y, z, heading } = route.at(((i + 0.5) * route.length) / count);
-      for (const side of [1, -1]) roots.push(x + Math.cos(heading) * POST.side * side, y - 0.06, z - Math.sin(heading) * POST.side * side, heading);
+      const point = route.at(((i + 0.5) * route.length) / count);
+      for (const side of [1, -1]) {
+        const [x, z] = aside(point, POST.side * side);
+        roots.push(x, point.y - 0.06, z, point.heading);
+      }
     }
     const box = new BoxGeometry(0.1, 1.02, 0.025).translate(0, 0.51, 0);
     return new Mesh(repeat(box, count * 2, { root: new Float32Array(roots) }), this.shader(POST_VERTEX, POST_FRAGMENT, { side: DoubleSide }));

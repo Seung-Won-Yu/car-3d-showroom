@@ -1,7 +1,9 @@
 // 길의 모양: 가운데 선과 높이. 화면과 상관없는 계산만 두어서 지형을 만드는 도구(tools/places)도 같이 쓴다.
 // 점마다 { x, z, y 높이, heading 나아가는 방향, along 출발선에서 온 거리, bend 굽은 정도(왼쪽이 +), slope 오르막 }
-const TAU = Math.PI * 2;
-const wrap = (a) => a - TAU * Math.round(a / TAU);
+import { wrap } from "./motion.js";
+
+// 길 위의 한 점에서 왼쪽으로 across만큼 떨어진 자리 [x, z]
+export const aside = ({ x, z, heading }, across) => [x + Math.cos(heading) * across, z - Math.sin(heading) * across];
 
 class Route {
   // half: 길 너비의 절반(m), count: 게이트 수

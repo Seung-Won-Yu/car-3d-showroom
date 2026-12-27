@@ -11,7 +11,8 @@ import {
 } from "three";
 import { PAINT } from "./course.js";
 import { Glass, reflectOf, seen } from "./glass.js";
-import { ACROSS, airOf, CAST, Land, repeat, thingOf } from "./land.js";
+import { haloVertex } from "./glsl.js";
+import { airOf, BAKED, CAST, Land, repeat, thingOf } from "./land.js";
 import { clamp, ease, mix, smooth } from "./motion.js";
 import { routeOf } from "./route.js";
 
@@ -35,7 +36,6 @@ const AIR = airOf({
     vec3 day = mix(vec3(0.50, 0.66, 0.77), vec3(0.90, 0.90, 0.85), smoothstep(-0.7, 1.0, s));
     return mix(day, mix(vec3(0.0075, 0.0125, 0.024), vec3(0.018, 0.024, 0.038), smoothstep(-0.2, 1.0, s)), dark);
   }
-  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   // 구름 없는 하늘
   vec3 heaven(vec3 way) {
     vec3 high_ = mix(vec3(0.060, 0.215, 0.50), vec3(0.0018, 0.0036, 0.0095), dark);
@@ -89,8 +89,8 @@ const LAND = `
 
 // ---- 길: 방파제 옆은 바랜 아스팔트, 언덕은 미끄럼을 막는 동그라미가 찍힌 시멘트 포장
 const ROAD = `
-  varying vec3 world; uniform sampler2D shadow;
-  ${AIR} ${CAST} ${PAINT}
+  varying vec3 world; 
+  ${AIR} ${CAST} ${PAINT} ${BAKED}
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
@@ -126,7 +126,7 @@ const ROAD = `
     color = mix(color, verge(world.xz), smoothstep(-0.12, 0.10, drift));
     color *= 1.0 - stripe(abs(at.x) - ${(half + 0.34).toFixed(2)}, 0.03) * 0.34 * smoothstep(40.0, 12.0, far) * (1.0 - hill); // 갓길을 덧댄 자리
 
-    float sun = texture2D(shadow, vec2(at.y / lap, 0.5 - at.x / ${(ACROSS * 2).toFixed(1)})).r * unshaded(world);
+    float sun = baked(at.xy).r * unshaded(world);
     vec3 n = normalize(vec3((fine.r - 0.5) * 0.3 * close, 1.0, (fine.g - 0.5) * 0.3 * close));
     color *= ambient(n) * (0.8 + 0.2 * sun) + sunny() * sun * max(0.0, dot(n, SUN)) + HEAD * beam(world) * dark;
     vec3 look = ray / far;
@@ -306,21 +306,10 @@ const SKY = `
     float below = smoothstep(-lift + soft, -lift - soft, up);
     vec3 offing = mix(mix(vec3(0.045, 0.19, 0.32), vec3(0.0035, 0.0065, 0.0125), dark), haze, 0.60);
     color = mix(color, offing, below);
-    gl_FragColor = vec4(pow(max(color, 0.0), vec3(0.4545)), 1.0) * smoothstep(0.3, 0.95, level);
-    gl_FragColor.rgb += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+    gl_FragColor = heavenly(color);
   }`;
 
 // ---- 밤의 불빛: 가로등, 등대, 집어등
-const HALO_VERTEX = `
-  attribute vec3 spot; attribute vec2 trait; varying vec3 world; varying vec2 at; varying float kind;
-  void main() {
-    vec3 eye = cameraPosition - spot;
-    vec3 side = normalize(vec3(eye.z, 0.0, -eye.x)), up = normalize(cross(normalize(eye), side));
-    at = position.xy * 2.0;
-    kind = trait.y;
-    world = spot + normalize(eye) * 0.7 + (side * position.x + up * position.y) * trait.x * (1.0 + 0.014 * length(eye));
-    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
-  }`;
 const HALO = `
   varying vec3 world; varying vec2 at; varying float kind;
   ${AIR}
@@ -444,7 +433,7 @@ export class Coast extends Land {
       spot: Float32Array.from(rows.flatMap((row) => row.slice(0, 3))),
       trait: Float32Array.from(rows.flatMap((row) => row.slice(3))),
     });
-    const mesh = new Mesh(geometry, this.shader(HALO_VERTEX, HALO, ADDED));
+    const mesh = new Mesh(geometry, this.shader(haloVertex(0.014), HALO, ADDED));
     mesh.renderOrder = 11;
     return mesh;
   }

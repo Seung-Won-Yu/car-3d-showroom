@@ -1,9 +1,8 @@
 // 순위 화면: 누구와 달릴지 고르고, 내 기록을 링크로 보낸다. 한 바퀴를 마쳤을 때와 전시 화면에서 같이 쓴다.
-import { tidy } from "./lap.js";
+import { $, handheld } from "./dom.js";
 
-const $ = (selector) => document.querySelector(selector);
 const make = (tag, values) => Object.assign(document.createElement(tag), values);
-const HINT = "고른 상대가 유령차로 같이 달려요.";
+export const HINT = "고른 상대가 유령차로 같이 달려요.";
 
 // 0.01초까지 적는다. 순위에서는 이만큼 차이로도 갈린다.
 export const exact = (time) => time.toFixed(2);
@@ -128,12 +127,12 @@ export class Board {
   }
 
   async send() {
-    this.records.name = tidy(this.input.value);
+    this.records.name = this.input.value;
     const { spec, records } = this;
     const text = `${spec.name} 한 바퀴 ${exact(records.best(spec).time)}초. 이겨 보세요!`;
     const url = this.link();
     // 휴대폰에서는 메신저를 바로 고르게 하고, 컴퓨터에서는 붙여 넣을 수 있게 복사한다.
-    if (window.matchMedia("(pointer: coarse)").matches && navigator.share) {
+    if (handheld.matches && navigator.share) {
       try {
         await navigator.share({ title: "3D 자동차 쇼룸", text, url });
         return this.ask(false);

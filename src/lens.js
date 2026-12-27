@@ -1,6 +1,8 @@
 // 진짜 렌즈처럼 흐리는 사진기. 렌즈 위의 여러 자리에서 조금씩 다르게 그린 장면을 겹치면, 초점이 맞은 곳만 또렷하게 남는다.
 // 달리는 순간을 찍을 때는 셔터가 열린 동안의 시간도 함께 흔들어 바퀴와 길이 흐른다.
-import { AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DepthTexture, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, NoBlending, OneFactor, OrthographicCamera, PerspectiveCamera, SRGBColorSpace, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget } from "three";
+import { AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DepthTexture, HalfFloatType, Matrix4, Mesh, NearestFilter, NoBlending, OneFactor, OrthographicCamera, PerspectiveCamera, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget } from "three";
+import { HASH } from "./glsl.js";
+import { screenTarget } from "./target.js";
 
 const GROUP = 16; // 반정밀도 숫자에 너무 많이 더하면 어두운 곳이 뭉개져서 이만큼씩 나눠 더한다
 const VERTEX = "varying vec2 at; void main() { at = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
@@ -16,14 +18,14 @@ const LIGHT = `
     x *= WHITE / (1.0 + max(x.r, max(x.g, x.b)));
     return mix(x * 12.92, 1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, x));
   }
-  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  ${HASH}
   uniform vec2 range;
   float far(sampler2D depth, vec2 at) { float d = texture2D(depth, at).r; return range.x * range.y / (range.y - d * (range.y - range.x)); }
 `;
 
 // 겹친 장 사이의 빈틈은 그 자리가 흐려지는 만큼만 흩뿌려 메운다. 달리는 중이면 길과 건물은 흐르는 쪽으로도 흩뿌린다. 차는 카메라와 함께 달리므로 뺀다
 const ADD = `
-  varying vec2 at; uniform sampler2D color, depth; uniform vec2 size, spread; uniform float weight, focus, seed, smear; ${LIGHT}
+  varying vec2 at; uniform sampler2D color, depth; uniform vec2 spread; uniform float weight, focus, seed, smear; ${LIGHT}
   uniform mat4 back, from, to, car; uniform vec3 body;
   vec4 place(vec2 p) { vec4 w = back * vec4(vec3(p, texture2D(depth, p).r) * 2.0 - 1.0, 1.0); return w / w.w; }
   bool rides(vec4 w) { vec3 c = (car * w).xyz; return abs(c.x) < body.x && abs(c.z) < body.z && c.y > 0.015 && c.y < body.y; }
@@ -85,7 +87,7 @@ export class Lens {
     const triangle = new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.range = new Vector2();
     this.passes = {
-      add: pass(ADD, { color: null, depth: null, size: this.size, spread: new Vector2(), weight: 1, focus: 1, seed: 0, range: this.range, smear: 0, back: new Matrix4(), from: new Matrix4(), to: new Matrix4(), car: new Matrix4(), body: new Vector3() }),
+      add: pass(ADD, { color: null, depth: null, spread: new Vector2(), weight: 1, focus: 1, seed: 0, range: this.range, smear: 0, back: new Matrix4(), from: new Matrix4(), to: new Matrix4(), car: new Matrix4(), body: new Vector3() }),
       copy: pass(COPY, { color: null, weight: 1 }),
       show: pass(SHOW, { most: null, rest: null, share: new Vector2(), flip: 0, range: this.range }),
       probe: pass(PROBE, { depth: null, spot: new Vector2(), range: this.range }),
@@ -101,8 +103,7 @@ export class Lens {
     if (this.size.x !== width || this.size.y !== height) {
       this.dispose();
       this.size.set(width, height);
-      this.color = new WebGLRenderTarget(width, height, { colorSpace: SRGBColorSpace, internalFormat: "RGBA8", minFilter: LinearFilter, magFilter: LinearFilter, depthTexture: new DepthTexture(width, height, UnsignedIntType) });
-      this.color.isXRRenderTarget = true; // 화면에 그릴 때와 같은 셰이더를 쓰게 한다
+      this.color = screenTarget(width, height, { depthTexture: new DepthTexture(width, height, UnsignedIntType) });
       const sum = { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false };
       this.rest = new WebGLRenderTarget(width, height, sum);
       this.most = new WebGLRenderTarget(width, height, sum);
@@ -209,7 +210,6 @@ export class Lens {
 
   // 몇 장 더 겹친다
   expose(times) {
-    const auto = this.stage.scene.matrixWorldAutoUpdate;
     for (let i = 0; i < times && !this.done; i += 1) {
       this.scene(spread(this.count));
       const first = this.count % this.group === 0;
@@ -218,7 +218,6 @@ export class Lens {
       if (this.count % this.group === 0) this.run("copy", this.most, { add: this.count > this.group, color: this.rest.texture, weight: this.group / this.total });
     }
     this.nudge?.(0);
-    this.stage.scene.matrixWorldAutoUpdate = auto;
   }
 
   // 지금까지 겹친 것을 보여 준다. target이 null이면 화면에
@@ -256,6 +255,5 @@ export class Lens {
     const far = r + g / 256 + b / 65536;
     this.focus.set(x * 2 - 1, 1 - y * 2, 0.5).applyMatrix4(camera.projectionMatrixInverse);
     this.focus.multiplyScalar(-far / this.focus.z).applyMatrix4(camera.matrixWorld);
-    return far;
   }
 }
