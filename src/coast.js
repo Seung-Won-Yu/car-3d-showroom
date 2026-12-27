@@ -13,7 +13,7 @@ import {
 } from "three";
 import { PAINT } from "./course.js";
 import { Glass, LAYER, reflectOf } from "./glass.js";
-import { ACROSS, airOf, CAST, Land, thingOf, vec } from "./land.js";
+import { ACROSS, airOf, CAST, Land, thingOf } from "./land.js";
 import { clamp, ease, mix, smooth } from "./motion.js";
 import { routeOf } from "./route.js";
 

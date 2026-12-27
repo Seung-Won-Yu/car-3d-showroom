@@ -1,4 +1,4 @@
-// 코스: 게이트, 고깔, 타이어 자국과 그 규칙. 길과 풍경은 이어받은 쪽(yard.js, pass.js)이 그린다.
+// 코스: 게이트, 고깔, 타이어 자국과 그 규칙. 길과 풍경은 이어받은 쪽(yard.js, land.js)이 그린다.
 import {
   BufferAttribute,
   BufferGeometry,
