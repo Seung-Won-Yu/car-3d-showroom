@@ -151,11 +151,16 @@ export class Ghost {
     uniforms.color.value.copy(DIM).lerp(LIT, lit);
   }
 
-  // 길가 카메라 바로 앞을 지나갈 때는 화면을 덮지 않게 옅어진다
-  clear({ x, z }) {
+  // 카메라와 차 사이에 끼면 차를 가리지 않게 옅어진다. close면 카메라 바로 앞을 지나갈 때도 옅어진다
+  clear(eye, car, close) {
     if (!this.at || !this.root.visible) return;
     const { level } = this.layers[1].material.uniforms;
-    level.value *= smooth(Math.hypot(this.at.x - x, this.at.z - z), 5, 11);
+    const [x, z] = [this.at.x - eye.x, this.at.z - eye.z];
+    const [dx, dz] = [car.x - eye.x, car.z - eye.z];
+    const far = Math.hypot(dx, dz) || 1;
+    const between = smooth(far - (x * dx + z * dz) / far, 0.5, 2.5);
+    level.value *= 1 - between * (1 - smooth(Math.abs(x * dz - z * dx) / far, 2, 4.5));
+    if (close) level.value *= smooth(Math.hypot(x, z), 5, 11);
     this.root.visible = level.value > 0.01;
   }
 }
