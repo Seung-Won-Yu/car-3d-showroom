@@ -229,13 +229,13 @@ def crowned(seed, *, start, bark, colors, thick=0.018, first=0.24, depth=4, trun
 
 
 # 둥글게 퍼진 가시 풀 한 포기
-def tussock(seed, tints, *, count=1500, wide=0.42, high=0.62, droop=0.35, blade=0.0038):
+def tussock(seed, tints, *, count=1500, wide=0.42, high=0.62, droop=0.35, blade=0.0038, lean=0.62):
     leaves = Leaves(seed)
     rng = leaves.rng
     tints = np.array(tints)
     for _ in range(count):
         foot = np.append(rng.normal(0, wide * 0.2, 2), 0)
-        way = np.append(rng.normal(0, 0.62, 2), 1)
+        way = np.append(rng.normal(0, lean, 2), 1)
         long = rng.uniform(0.4, 1) * high
         s = np.linspace(0, 1, 5)[:, None]
         path = foot + unit(way) * long * s + np.append(way[:2] * 0.25, -droop) * long * s ** 2.2
@@ -272,6 +272,7 @@ FIR = dict(inner=(0.011, 0.018, 0.014), outer=(0.055, 0.085, 0.052))
 LARCH = dict(inner=(0.13, 0.066, 0.016), outer=(0.56, 0.31, 0.07))
 GUM = [(0.16, 0.175, 0.07), (0.2, 0.2, 0.09), (0.12, 0.145, 0.06)]
 MULGA = [(0.13, 0.135, 0.085), (0.17, 0.16, 0.1), (0.1, 0.11, 0.07)]
+SHORE = [(0.028, 0.055, 0.03), (0.045, 0.078, 0.036), (0.068, 0.1, 0.045)]
 ELM = [(0.075, 0.125, 0.045), (0.1, 0.155, 0.055), (0.13, 0.17, 0.06)]
 # 길마다 [왼쪽, 아래, 너비, 높이, 만드는 것]. 차례와 자리는 그 길의 src 파일에 있는 SHEET와 같다
 SHEETS = {
@@ -298,6 +299,15 @@ SHEETS = {
         (640, 0, 640, 1024, lambda: crowned(12, start=0.26, first=0.13, depth=4, thick=0.013, bark=(0.095, 0.085, 0.075), colors=ELM, each=170, clump=0.03, leaf=(0.0105, 0.0042), hang=0.4, spread=0.46, lift=0.36, forks=(3, 4), half=0.312, straight=True)),
         (1280, 512, 768, 512, lambda: bush(9, [(0.07, 0.11, 0.045), (0.1, 0.14, 0.055)], wide=0.66, high=0.62, clumps=150)),
         (1280, 0, 768, 512, lambda: bush(19, [(0.06, 0.1, 0.045), (0.09, 0.13, 0.06)], wide=0.66, high=0.7, clumps=140, blooms=[(0.75, 0.2, 0.3), (0.8, 0.6, 0.62)], count=26)),
+    ],
+    # 바닷가의 소나무 둘, 마당의 나무, 수국, 풀, 마른 갈대
+    "coast": [
+        (0, 0, 640, 1024, lambda: crowned(8, start=0.22, first=0.2, depth=5, thick=0.017, bark=(0.12, 0.075, 0.05), colors=SHORE, each=210, clump=0.034, flat=0.42, leaf=(0.017, 0.0026), hang=-0.3, spread=0.66, lift=0.12, half=0.312)),
+        (640, 0, 640, 1024, lambda: crowned(27, start=0.3, first=0.2, depth=5, thick=0.015, bark=(0.13, 0.08, 0.055), colors=SHORE, each=210, clump=0.034, flat=0.42, leaf=(0.017, 0.0026), hang=-0.3, spread=0.7, lift=0.14, half=0.312)),
+        (1280, 0, 384, 512, lambda: crowned(15, start=0.12, first=0.2, depth=5, thick=0.016, bark=(0.1, 0.085, 0.07), colors=ELM, each=130, clump=0.05, leaf=(0.021, 0.013), spread=0.56, lift=0.16, half=0.375)),
+        (1280, 512, 384, 512, lambda: bush(4, [(0.06, 0.12, 0.045), (0.09, 0.16, 0.06)], wide=0.33, high=0.78, clumps=110, blooms=[(0.2, 0.3, 0.75), (0.36, 0.3, 0.72), (0.7, 0.36, 0.55), (0.42, 0.55, 0.85)], count=30)),
+        (1664, 512, 384, 512, lambda: tussock(12, [(0.13, 0.21, 0.06), (0.17, 0.25, 0.08), (0.22, 0.27, 0.1), (0.1, 0.16, 0.05)], wide=0.2, high=0.8, droop=0.2, lean=0.25)),
+        (1664, 0, 384, 512, lambda: tussock(21, [(0.42, 0.38, 0.2), (0.3, 0.32, 0.14), (0.5, 0.44, 0.26)], count=520, wide=0.2, high=0.97, droop=0.12, blade=0.0034, lean=0.23)),
     ],
 }
 

@@ -1,6 +1,7 @@
 // 시승: 차를 움직이는 물리, 따라가는 카메라, 한 바퀴 기록.
 import { Quaternion, Vector3 } from "three";
 import { City } from "./city.js";
+import { Coast } from "./coast.js";
 import { Dust } from "./dust.js";
 import { Engine } from "./engine.js";
 import { Ghost, Trail } from "./ghost.js";
@@ -17,7 +18,7 @@ const MISSED = 3; // 지나친 게이트 하나에 더하는 시간. 질러가�
 const OFF = 0.7; // 길 끝에서 이만큼 벗어나면 길 밖이다(m)
 const LOST = 32; // 이만큼 멀어지면 길로 데려온다
 const GRAVITY = 9.81;
-const COURSES = { yard: Yard, pass: Pass, dust: Dust, city: City };
+const COURSES = { yard: Yard, pass: Pass, dust: Dust, city: City, coast: Coast };
 const ROUGH = { pace: 9, drag: 1.3, grip: 0.62 }; // 길 밖: 이 속도까지는 갈 수 있고, 그 위로는 속도가 빠르게 준다
 
 const X = new Vector3(1, 0, 0);

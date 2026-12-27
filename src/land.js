@@ -27,8 +27,9 @@ export const vec = (...values) => `vec3(${values.map((v) => v.toFixed(4)).join("
 
 // 공기와 빛. 색은 빛의 세기로 계산하고 finish에서 화면 값으로 바꾼다. 출발할 때는 차 둘레부터 걷힌다.
 // sun: 해가 있는 쪽, mist: 그쪽 하늘 끝의 색 vec3 mist(vec3 ray), veil: 안개에 묻힌 정도 float veil(vec3 world, float far),
-// light: 빛의 세기 WARM, HEAD, ambient()
-export const airOf = ({ sun, mist, veil, light, reach = 330 }) => `
+// light: 빛의 세기 WARM, HEAD, ambient(), lamps: 전조등처럼 비추는 다른 등 float lamps(vec3 world),
+// tone: 아주 밝은 빛을 눌러 담는 vec3 tone(vec3 light)
+export const airOf = ({ sun, mist, veil, light, reach = 330, lamps = "float lamps(vec3 world) { return 0.0; }", tone = "vec3 tone(vec3 light) { return light; }" }) => `
   uniform float level, dark, time; uniform vec4 car; uniform vec3 ride; uniform sampler2D grain;
   const vec3 SUN = ${vec(...sun.toArray())};
   float facing(vec3 ray) { return dot(normalize(ray.xz), normalize(SUN.xz)); }
@@ -38,17 +39,19 @@ export const airOf = ({ sun, mist, veil, light, reach = 330 }) => `
     float edge = level * level * ${reach.toFixed(1)};
     return level >= 1.0 ? 1.0 : smoothstep(edge, edge * 0.45 - 1.0, length(world.xz));
   }
-  // 전조등이 닿는 정도
+  ${lamps}
+  // 전조등과 가로등이 닿는 정도
   float beam(vec3 world) {
     vec2 away = world.xz - car.xy;
     float front = dot(away, car.zw);
     float side = dot(away, vec2(car.w, -car.z)) / (1.7 + max(front, 0.0) * 0.36);
     float up = (world.y - ride.x - 0.62 - front * ride.y) / (0.5 + max(front, 0.0) * 0.11);
-    return smoothstep(1.6, 5.0, front) * exp(-side * side * 1.5) * exp(-up * up * (up > 0.0 ? 1.0 : 0.25)) / (1.0 + front * front / 420.0);
+    return smoothstep(1.6, 5.0, front) * exp(-side * side * 1.5) * exp(-up * up * (up > 0.0 ? 1.0 : 0.25)) / (1.0 + front * front / 420.0) + lamps(world);
   }
+  ${tone}
   vec4 finish(vec3 light, vec3 world) {
     vec3 ray = world - cameraPosition;
-    vec3 color = mix(light, mist(ray), veil(world, length(ray)));
+    vec3 color = mix(tone(light), mist(ray), veil(world, length(ray)));
     return vec4(pow(max(color, 0.0), vec3(0.4545)), 1.0) * opened(world);
   }
   ${light}`;
@@ -139,13 +142,14 @@ const plantFragment = (air) => `
   }`;
 
 // ---- 길가에 세운 물건. paint는 색, lit은 [햇빛, 트인 정도, 재질 번호/15]
-// 재질 번호 3은 pivot을 지나는 axle을 축으로 바람에 돈다(풍차 날개)
+// 재질 번호 3은 pivot을 지나는 axle을 축으로 바람에 돌고(풍차 날개), 11부터는 물에 떠서 흔들린다(배)
 const THING_VERTEX = `
   attribute vec3 _paint, _lit; varying vec3 world, turned, paint, lit; uniform vec3 pivot, axle; uniform float time;
   vec3 spun(vec3 v) { float a = time * 1.5; return v * cos(a) + cross(axle, v) * sin(a) + axle * dot(axle, v) * (1.0 - cos(a)); }
   void main() {
     world = (modelMatrix * vec4(position, 1.0)).xyz; turned = normal; paint = _paint; lit = _lit;
     if (abs(_lit.z * 15.0 - 3.0) < 0.5) { world = pivot + spun(world - pivot); turned = spun(turned); }
+    if (_lit.z * 15.0 > 10.5) world.y += sin(time * 1.1 + world.x * 0.09 + world.z * 0.05) * 0.055 + sin(time * 0.7 + world.x * 0.3) * 0.025;
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
   }`;
 // dress는 재질 번호마다 색과 결을 정하는 함수. skin은 면 위의 자리(m), glow는 스스로 내는 빛

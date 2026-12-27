@@ -112,6 +112,7 @@ export const cars = [
     size: [1.73, 1.52, 3.89],
     doorAngle: deg(58),
     paints: [paints.white, paints.blue, paints.yellow, paints.red, paints.black],
+    road: "coast",
     place: { light: "morning", top: "#a4cadc", haze: "#eaf1f2", floor: "#b2c0c4", night: "#0e1626", lamp: 0xffe3b8 },
     drive: { feel: "가볍고 작게 돌아요.", pull: 6.4, stop: 11, top: 26, grip: 10.4, loose: 0, quick: 3.6, soft: 1.3 },
     engine: { voice: "city", gears: [28], idle: 0, redline: 12000 },

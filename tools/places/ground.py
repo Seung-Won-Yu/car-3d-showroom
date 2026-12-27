@@ -107,8 +107,8 @@ class Ground:
         return n / np.linalg.norm(n, axis=1, keepdims=True)
 
     # ---- 나무와 풀: [종류, x, y, z, 키]
-    def scatter(self, count, gap, make):
-        """서로 gap보다 가깝지 않게 뿌린다. make는 (x, z)에서 (남길지, 종류, 키)를 정한다."""
+    def scatter(self, count, gap, make, root=None):
+        """서로 gap보다 가깝지 않게 뿌린다. make는 (x, z)에서 (남길지, 종류, 키)를 정한다. root는 땅에 묻는 깊이를 키에 견준 값(없으면 25cm)"""
         X0, X1, Z0, Z1 = self.box
         x, z = self.rng.uniform(X0 + 12, X1 - 12, count), self.rng.uniform(Z0 + 12, Z1 - 12, count)
         keep, kind, tall = make(x, z)
@@ -120,7 +120,7 @@ class Ground:
             if any((x[i] - x[j]) ** 2 + (z[i] - z[j]) ** 2 < gap ** 2 for j in close):
                 continue
             cells.setdefault(c, []).append(i)
-            self.plants.append([kind[i], x[i], self.level(x[i], z[i])[0] - 0.25, z[i], tall[i]])
+            self.plants.append([kind[i], x[i], self.level(x[i], z[i])[0] - (0.25 if root is None else root * tall[i]), z[i], tall[i]])
 
     # ---- 햇빛: 해 쪽으로 가다가 산이나 나무나 물건에 막히는지 본다
     def sunlight(self, x, y, z):

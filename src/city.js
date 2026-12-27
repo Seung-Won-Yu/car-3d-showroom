@@ -1,7 +1,7 @@
 // 비 갠 도심: 해가 막 진 거리. 젖은 길에 간판과 창 불빛이 번진다. N 비전 74가 달린다.
 import { BoxGeometry, CanvasTexture, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, Vector3 } from "three";
 import { PAINT } from "./course.js";
-import { Glass, LAYER, REFLECT } from "./glass.js";
+import { Glass, LAYER, reflectOf } from "./glass.js";
 import { ACROSS, airOf, Land, thingOf, vec } from "./land.js";
 import { ease, mix, smooth } from "./motion.js";
 import { Plume } from "./plume.js";
@@ -41,7 +41,7 @@ const AIR = airWith("LAMP * 1.9");
 // ---- 길
 const ROAD = `
   varying vec3 world; uniform sampler2D shadow;
-  ${AIR} ${PAINT} ${REFLECT}
+  ${AIR} ${PAINT} ${reflectOf()}
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
@@ -99,7 +99,7 @@ const ROAD = `
 // ---- 보도: 연석, 점자 블록, 벽돌 깔린 바닥
 const WALK = `
   varying vec3 at, world; uniform sampler2D shadow; uniform float lap;
-  ${AIR} ${REFLECT}
+  ${AIR} ${reflectOf()}
   float joint(vec2 p, vec2 size, float wide, out vec2 cell) {
     p /= size;
     p.x += mod(floor(p.y), 2.0) * 0.5;
