@@ -47,6 +47,9 @@ export class Stage {
     this.last = 0;
     this.slow = 0;
     this.steady = 0;
+    this.raised = false;
+    this.slack = false; // 저 혼자 움직이는 풍경만 남았는지
+    this.patience = 240; // 해상도를 다시 올려 보기까지 지켜볼 장면 수
     this.tick = this.tick.bind(this);
     // 휴대폰에서 다른 앱에 다녀오면 GPU에 올린 것이 사라질 수 있다. 모델과 이미지는 저절로 다시 올라가지만 조명은 다시 구워야 한다.
     canvas.addEventListener("webglcontextrestored", () => {
@@ -80,7 +83,7 @@ export class Stage {
 
     // 화면에 나오기 전에 셰이더와 텍스처를 올려 두면 차가 나타나는 순간 끊기지 않는다.
     car.textures = new Set([floor]);
-    for (const material of car.materials) {
+    for (const material of [...car.materials, ...car.gauges.screens.map(({ skin }) => skin)]) {
       for (const value of Object.values(material)) if (value?.isTexture) car.textures.add(value);
     }
     for (const texture of car.textures) {
@@ -107,6 +110,7 @@ export class Stage {
     for (const texture of textures) {
       texture.dispose();
       texture.image.close?.();
+      if (texture.isCanvasTexture) texture.image.width = 0; // 비우지 않으면 휴대폰에서 한참 남는다
     }
   }
 
@@ -226,6 +230,7 @@ export class Stage {
   }
 
   wake() {
+    this.slack = false;
     if (this.running || this.filming) return;
     this.running = true;
     this.last = 0;
@@ -233,6 +238,7 @@ export class Stage {
   }
 
   // 느린 기기에서는 움직이는 동안만 해상도를 낮추고, 멈추면 원래 해상도로 다시 그린다.
+  // 올렸다가 다시 느려지면 다음에는 두 배로 오래 지켜본다. 해상도를 바꾸는 순간도 끊겨 보이기 때문이다.
   adapt(interval) {
     if (interval > 21) {
       this.steady = 0;
@@ -240,13 +246,16 @@ export class Stage {
       if (this.slow >= 8 && this.motionRatio > MIN_RATIO) {
         this.motionRatio = Math.max(Math.min(MIN_RATIO, this.full), this.motionRatio * 0.82);
         this.slow = 0;
+        if (this.raised) this.patience = Math.min(this.patience * 2, 7680);
+        this.raised = false;
       }
     } else {
       this.slow = Math.max(0, this.slow - 0.5);
       this.steady += 1;
-      if (this.steady > 240 && this.motionRatio < this.full) {
+      if (this.steady > this.patience && this.motionRatio < this.full) {
         this.motionRatio = Math.min(this.full, this.motionRatio * 1.12);
         this.steady = 0;
+        this.raised = true;
       }
     }
   }
@@ -257,7 +266,9 @@ export class Stage {
       return;
     }
     const interval = this.last ? now - this.last : 16.7;
-    if (this.last && interval < 250) this.adapt(interval);
+    // 파도만 움직이는 동안에는 초당 30장이면 넉넉하다
+    if (this.slack && interval < 30) return requestAnimationFrame(this.tick);
+    if (this.last && interval < 250 && !this.slack) this.adapt(interval);
     this.last = now;
     const dt = Math.max(1, Math.min(interval, 50)) / 1000;
 
@@ -284,7 +295,8 @@ export class Stage {
     this.onDraw?.();
     alive ||= Boolean(this.lens?.waiting);
 
-    if (alive) requestAnimationFrame(this.tick);
+    this.slack = !alive && this.pilot === this.rig && !this.lens && this.site.drifting;
+    if (alive || this.slack) requestAnimationFrame(this.tick);
     else this.running = false;
   }
 }

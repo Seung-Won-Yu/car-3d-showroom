@@ -182,7 +182,7 @@ export class Gauges {
       const aspect = unfold(mesh);
       const page = canvas(plan.wide, Math.round(plan.wide / aspect));
       mesh.material = new MeshBasicMaterial({ name: mesh.material.name, map: page.texture, toneMapped: false });
-      this.screens.push({ ...plan, ...page, last: null });
+      this.screens.push({ ...plan, ...page, skin: mesh.material, last: null });
     }
     for (const node of needles) {
       const plan = NEEDLES[id]?.[node.name];

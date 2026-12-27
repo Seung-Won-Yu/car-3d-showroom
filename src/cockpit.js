@@ -1,6 +1,6 @@
 // 시승 화면: 키보드와 터치 조작을 받고, 시간과 속도와 기록을 보여 준다.
 import { exact } from "./board.js";
-import { $, press, put } from "./dom.js";
+import { $, flag, press, put } from "./dom.js";
 import { Drive } from "./drive.js";
 import { CONE, MISSED } from "./lap.js";
 import { clamp, wrap } from "./motion.js";
@@ -192,7 +192,7 @@ export class Cockpit {
     const { ghost } = this.drive;
     const { tag } = this.els;
     const on = ghost.root.visible && !this.drive.done;
-    if (tag.dataset.on !== String(on)) tag.dataset.on = String(on);
+    flag(tag, "on", on);
     if (!on) return;
     const { width, height } = this.stage.rig.frame;
     const { x, y } = ghost.spot(this.stage.camera, this.spec.size[1]);
@@ -237,7 +237,7 @@ export class Cockpit {
   pointBack() {
     const { drive, els } = this;
     const { back } = drive;
-    els.way.dataset.on = String(back !== null);
+    flag(els.way, "on", back !== null);
     if (back === null) return;
     const facing = drive.cockpit ? drive.body.heading : drive.lookAz + Math.PI;
     els.way.style.setProperty("--turn", `${wrap(facing - back)}rad`);

@@ -1,6 +1,6 @@
 // 눌러 보는 특징: 차에 찍은 작은 점. 끌어서 돌리는 손짓을 가로채지 않도록 점은 그리기만 하고, 누른 자리는 at()으로 찾는다.
 import { Vector3 } from "three";
-import { press, put } from "./dom.js";
+import { flag, press, put } from "./dom.js";
 import { clamp } from "./motion.js";
 
 const STORE = "showroom:hint";
@@ -55,12 +55,12 @@ export class Spots {
       mark.y = ((1 - spot.y) / 2) * height;
       mark.on = seen && mark.x > 12 && mark.x < width - 12 && mark.y > top && mark.y < height - bottom - 8;
       button.style.transform = `translate(${mark.x.toFixed(1)}px, ${mark.y.toFixed(1)}px)`;
-      button.dataset.on = String(mark.on);
+      flag(button, "on", mark.on);
       label.style.setProperty("--shift", `${(clamp(mark.x, EDGE, width - EDGE) - mark.x).toFixed(0)}px`);
       // 처음 온 사람에게만 점 하나에 무엇을 할 수 있는지 적어 둔다.
       const teach = !hinted && mark.on;
       if (teach) hinted = true;
-      button.dataset.hint = String(teach);
+      flag(button, "hint", teach);
       put(label, teach ? "눌러 보세요" : spec.name);
     }
   }
@@ -77,7 +77,7 @@ export class Spots {
   }
 
   hover(spec) {
-    for (const { button, spec: own } of this.marks) button.dataset.over = String(own === spec);
+    for (const { button, spec: own } of this.marks) flag(button, "over", own === spec);
   }
 
   // 지금 보고 있는 특징을 표시한다. 한 번 눌러 봤으면 안내는 더 보이지 않는다.

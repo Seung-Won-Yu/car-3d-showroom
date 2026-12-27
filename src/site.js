@@ -74,6 +74,11 @@ export class Site {
     return Boolean(this.course?.root.parent);
   }
 
+  // 차와 카메라가 멈춰도 저 혼자 움직이는 것이 있는지
+  get drifting() {
+    return this.open && Boolean(this.course.drifting);
+  }
+
   // 풍경이 화면을 다 덮었는지. 그 뒤로는 캔버스 뒤의 하늘이 필요 없다
   get covered() {
     return this.open && this.course.level >= 1;

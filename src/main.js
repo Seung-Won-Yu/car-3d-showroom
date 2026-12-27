@@ -2,7 +2,7 @@ import "./styles.css";
 import { Board, exact, HINT } from "./board.js";
 import { cars } from "./cars.js";
 import { Cockpit } from "./cockpit.js";
-import { $, handheld, press, put } from "./dom.js";
+import { $, flag, handheld, press, put } from "./dom.js";
 import { Film, filmable } from "./film.js";
 import { Finder } from "./finder.js";
 import { Lens } from "./lens.js";
@@ -636,8 +636,7 @@ function start() {
   spots = new Spots($("#spots"), stage, showSpot);
   stage.onDraw = () => {
     if (photo.on) photo.paint();
-    const covered = String(stage.site.covered);
-    if (app.dataset.covered !== covered) app.dataset.covered = covered;
+    flag(app, "covered", stage.site.covered);
     if (mode() === "show" && view === "exterior") spots.place();
   };
   buildChoices($("#cars"), "car", cars.map(({ id, short }) => ({ id, label: short, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));

@@ -114,7 +114,7 @@ export class Photo {
   ready() {
     const { lens, crop, stage } = this;
     const scale = Math.min(stage.full, 2);
-    lens.begin(Math.round(crop.width * scale), Math.round(crop.height * scale), crop, 96);
+    lens.begin(Math.round(crop.width * scale), Math.round(crop.height * scale), crop, handheld.matches ? 48 : 96);
   }
 
   tune() {

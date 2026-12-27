@@ -481,6 +481,7 @@ export class Coast extends Land {
       const [i, j] = [Math.floor(((state.x - x) / wide) * columns), Math.floor(((state.z - z) / long) * rows)];
       this.lit = mix(this.lit, this.bright[clamp(j, 0, rows - 1) * columns + clamp(i, 0, columns - 1)], ease(10, dt));
     }
-    return alive || !state.calm;
+    this.drifting = !state.calm; // 파도는 멈추지 않는다
+    return alive;
   }
 }
