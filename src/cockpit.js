@@ -5,7 +5,7 @@ import { isTrail } from "./ghost.js";
 import { Sound } from "./sound.js";
 
 const $ = (selector) => document.querySelector(selector);
-const STORE = "showroom:records"; // 차마다 { time, splits, path, road }. road는 달린 코스이고, 시승장에서 달린 기록에는 없다
+const STORE = "showroom:records"; // 차마다 { time, splits, path, road }. road는 달린 길
 const KEYS = {
   ArrowUp: "gas", KeyW: "gas",
   ArrowDown: "brake", KeyS: "brake",
@@ -42,13 +42,12 @@ const ASTRAY = "길을 벗어났어요. 화살표 쪽으로 돌아와 주세요.
 const put = (node, text) => node.textContent === text || (node.textContent = text);
 
 export class Cockpit {
-  constructor(stage, calm, { onLeave, onSeat, onLost }) {
+  constructor(stage, calm, { onLeave, onSeat }) {
     this.stage = stage;
     this.onLeave = onLeave;
     this.held = new Set();
     this.touch = { steer: 0, gas: 0, brake: 0, hand: 0 };
     this.on = false;
-    this.onLost = onLost;
     this.sound = new Sound(() => stage.wake());
     this.drive = new Drive(stage, calm, (type, detail) => this.tell(type, detail));
     this.els = { lap: $("#lap"), speed: $("#speed"), note: $("#lap-note"), gate: $("#lap-gate"), way: $("#way") };
@@ -119,12 +118,6 @@ export class Cockpit {
     this.stage.wake();
   }
 
-  // 너무 멀리 가서 길로 데려왔을 때
-  rescue() {
-    this.drive.rescue();
-    this.say("길로 다시 데려왔어요.");
-  }
-
   greet() {
     const keys = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
     this.say(`${this.spec.drive.feel} ${keys ? "방향키로 달리고, 스페이스로 뒤를 미끄러뜨려요." : "왼손으로 방향을 잡고 오른손으로 달려요."}`, 0);
@@ -154,8 +147,6 @@ export class Cockpit {
       this.say(ASTRAY, 0);
     } else if (type === "on") {
       if (!this.result) this.say("", 0);
-    } else if (type === "lost") {
-      this.onLost();
     } else if (type === "miss") {
       if (!this.result) this.say(`게이트 ${detail}개를 지나쳐서 ${detail * 3}초를 더해요.`, 4);
     } else if (type === "gate") {

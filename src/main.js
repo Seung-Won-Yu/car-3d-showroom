@@ -248,9 +248,8 @@ async function preload() {
   await wait(1200); // 차가 굴러 들어와 서는 동안에는 다른 일을 하지 않는다
   await idle();
   if (!free()) return;
-  if (saving() && mine.road) return; // 받아 올 풍경이 있는 길은 달려 보기를 누를 때 받는다
+  if (saving()) return; // 길은 달려 보기를 누를 때 받는다
   await prepareDrive();
-  if (saving()) return;
   for (const car of beside(mine)) {
     await idle();
     if (!free()) return;
@@ -347,7 +346,7 @@ async function startDrive() {
   canvas.focus({ preventScroll: true });
 }
 
-let leaving = false; // 나가는 동안에는 길로 데려오거나 자리를 바꾸지 않는다
+let leaving = false; // 나가는 동안에는 자리를 바꾸지 않는다
 
 function leaveDrive() {
   leaving = true;
@@ -389,7 +388,7 @@ function start() {
 
   const wanted = readAddress();
   view = wanted.view;
-  cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat, onLost: () => leaving || cut(() => cockpit.rescue()) });
+  cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat });
   spots = new Spots($("#spots"), stage, showSpot);
   stage.onDraw = () => {
     const covered = String(cockpit.on && cockpit.drive.covered);

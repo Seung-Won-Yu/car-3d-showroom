@@ -4,7 +4,7 @@ const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.round(a / TAU);
 
 class Route {
-  // half: 길 너비의 절반(m), count: 게이트 수, lost: 이만큼 멀어지면 길로 데려온다
+  // half: 길 너비의 절반(m), count: 게이트 수
   constructor(line, length, { half = 3.6, count = 8 } = {}) {
     Object.assign(this, { line, length, half });
     this.gates = Array.from({ length: count }, (_, i) => this.at((length * i) / count));
@@ -47,28 +47,6 @@ class Route {
       heading: point.heading + wrap(next.heading - point.heading) * t,
     };
   }
-}
-
-// ---- 평평한 시승장: [길이(m), 그동안 도는 각도]. 왼쪽으로 돌면 +. 한 바퀴를 돌면 정확히 출발선으로 돌아온다.
-const YARD = [[22, 0], [28.798, 110], [17.122, 0], [12.217, 70], [4, 0], [13.963, -50], [8, 0], [25.133, 120], [12, 0], [17.802, -60], [6, 0], [41.539, 170], [41.641, 0]];
-
-// 1m보다 촘촘한 간격으로 걸어가며 가운데 선을 만든다.
-function walk(path) {
-  const line = [];
-  let x = 0, z = 0, heading = 0, along = 0;
-  for (const [length, degrees] of path) {
-    const count = Math.max(1, Math.round(length / 0.7));
-    const step = length / count;
-    const bend = (degrees * Math.PI) / 180 / count;
-    for (let i = 0; i < count; i += 1) {
-      line.push({ x, z, y: 0, heading, along, bend: bend / step, slope: 0 });
-      x += Math.sin(heading + bend / 2) * step;
-      z += Math.cos(heading + bend / 2) * step;
-      heading += bend;
-      along += step;
-    }
-  }
-  return new Route(line, along);
 }
 
 // ---- 산길: 지나가는 자리 [x, 높이, z]. 앞의 세 점이 한 줄이라 출발선에서는 평평하고 곧다.
@@ -135,11 +113,10 @@ function weave(points, shape) {
 }
 
 const makers = {
-  yard: () => walk(YARD),
   pass: () => weave(PASS),
   dust: () => weave(DUST, { half: 3.8 }),
   city: () => weave(CITY, { half: 5 }),
   coast: () => weave(COAST, { half: 3 }),
 };
 const made = {};
-export const routeOf = (name = "yard") => (made[name] ??= makers[name]());
+export const routeOf = (name) => (made[name] ??= makers[name]());

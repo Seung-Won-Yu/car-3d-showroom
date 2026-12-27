@@ -7,7 +7,7 @@
 //        pull 가속, stop 감속, top 가장 빠른 속도(m/s), grip 옆으로 버티는 힘, loose 가속하며 돌 때 뒤가 흐르는 정도,
 //        quick 핸들이 꺾이는 빠르기, soft 차체가 기우는 정도
 // place: 차가 서 있는 곳의 빛. light는 studio.js의 조명, top과 haze와 floor는 하늘과 지평선과 바닥 색, deep은 배경이 어두워서 흰 글자를 쓴다는 뜻. night는 밤의 지평선 색, lamp는 시승 코스의 가로등 색
-// road: 달리는 길. 없으면 평평한 시승장(yard)이다
+// road: 달리는 길(route.js)
 // engine: 기어마다 끝까지 찼을 때의 속도(m/s)와 회전수. 전기차는 기어가 하나다. voice는 소리 종류
 const deg = (value) => (value * Math.PI) / 180;
 

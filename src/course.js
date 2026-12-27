@@ -1,4 +1,4 @@
-// 코스: 게이트, 고깔, 타이어 자국과 그 규칙. 길과 풍경은 이어받은 쪽(yard.js, land.js)이 그린다.
+// 코스: 게이트, 고깔, 타이어 자국과 그 규칙. 길과 풍경은 이어받은 쪽(land.js)이 그린다.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -23,7 +23,7 @@ import { clamp, ease, smooth } from "./motion.js";
 const CONE = { high: 0.52, wide: 0.17 };
 
 // 전조등이 바닥의 한 점을 얼마나 비추는지. car는 (x, z, sin 방향, cos 방향)
-export const BEAM = `
+const BEAM = `
   float beam(vec2 at, vec4 car) {
     vec2 away = at - car.xy;
     float front = dot(away, car.zw);
@@ -76,21 +76,13 @@ export class Course {
     node.rotation.set(-Math.atan(slope * Math.cos(on.heading - heading)), heading, Math.atan(slope * Math.sin(on.heading - heading)));
   }
 
-  // 게이트 양쪽에 세운다. bends면 굽은 길 안쪽에도 세운다.
-  makeCones({ bends }) {
-    const { line, half } = this.route;
-    this.cones = [];
-    const stand = ({ x, y, z, heading, slope }, side) => {
-      const cone = { home: new Vector3(x + Math.cos(heading) * side, y, z - Math.sin(heading) * side), slope: [Math.sin(heading) * slope, Math.cos(heading) * slope] };
-      if (this.cones.every(({ home }) => home.distanceTo(cone.home) > 1.6)) this.cones.push(cone);
-    };
-    for (const gate of this.gates) for (const side of [1, -1]) stand(gate, side * (half + 0.15));
-    let since = 0;
-    for (const point of bends ? line : []) {
-      const tight = Math.abs(point.bend) > 0.02;
-      since = tight ? since + 1 : 0;
-      if (tight && since % 5 === 3) stand(point, Math.sign(point.bend) * (half + 0.15));
-    }
+  // 게이트 양쪽에 세운다.
+  makeCones() {
+    const { half } = this.route;
+    this.cones = this.gates.flatMap(({ x, y, z, heading, slope }) => [half + 0.15, -half - 0.15].map((side) => ({
+      home: new Vector3(x + Math.cos(heading) * side, y, z - Math.sin(heading) * side),
+      slope: [Math.sin(heading) * slope, Math.cos(heading) * slope],
+    })));
 
     const { high, wide } = CONE;
     const rows = [[wide, 0], [wide, 0.035], [0.115, 0.04], [0.085, 0.19], [0.085, 0.19], [0.058, 0.34], [0.058, 0.34], [0.024, high], [0, high]];

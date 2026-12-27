@@ -67,7 +67,7 @@ export function repeat(shape, count, each) {
 }
 
 // 땅에 붙은 것들(그림자, 타이어 자국, 불빛)이 길에 파묻히지 않게 땅의 깊이만 조금 뒤로 민다.
-export const SINK = `
+const SINK = `
   vec4 sink(vec4 eye) {
     vec4 at = projectionMatrix * eye;
     vec4 back = projectionMatrix * vec4(eye.xyz * (1.0 + 0.32 / length(eye.xyz)), 1.0);
@@ -245,13 +245,12 @@ export class Land extends Course {
   constructor(stage, { name, place, shaders, sheet, low = 0, opening = 1.7 }) {
     super(routeOf(name));
     Object.assign(this, { stage, name, place, shaders, sheet, low, opening });
-    this.hilly = true;
     this.lit = 0; // 불빛 아래를 지나는 정도
     // ride: 차가 있는 높이, 길의 기울기, 풀을 눕히는 바람
     Object.assign(this.look, { time: { value: 0 }, still: { value: 1 }, ride: { value: new Vector3() }, size: { value: new Vector3(2, 1.3, 4.5) }, grain: { value: null }, shadow: { value: null }, leaves: { value: null }, pivot: { value: new Vector3() }, axle: { value: new Vector3(0, 0, 1) } });
     this.scenery = new Group();
     this.root.add(this.scenery);
-    this.makeCones({ bends: false });
+    this.makeCones();
     this.makeMarks();
   }
 

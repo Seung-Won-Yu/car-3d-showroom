@@ -173,7 +173,7 @@ export class Studio {
 }
 
 // ---- 불빛: 뒤 배경(CSS)에 빛을 더하기만 하고 가리지 않는 재질
-export const glowing = {
+const glowing = {
   transparent: true,
   depthWrite: false,
   toneMapped: false,

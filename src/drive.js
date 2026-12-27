@@ -8,7 +8,6 @@ import { Ghost, Trail } from "./ghost.js";
 import { clamp, ease, mix, smooth, spring, wrap } from "./motion.js";
 import { Pass } from "./pass.js";
 import { aim } from "./rig.js";
-import { Yard } from "./yard.js";
 
 const STEP = 1 / 120; // 물리는 화면 주사율과 상관없이 늘 같은 간격으로 계산한다
 const BACK = 5; // 후진할 때 낼 수 있는 속도(m/s)
@@ -16,9 +15,8 @@ const LOCK = 0.58; // 앞바퀴가 꺾이는 최대 각도
 const CONE = 1; // 고깔 하나에 더하는 시간(초)
 const MISSED = 3; // 지나친 게이트 하나에 더하는 시간. 질러가는 것보다 늘 손해다
 const OFF = 0.7; // 길 끝에서 이만큼 벗어나면 길 밖이다(m)
-const LOST = 32; // 이만큼 멀어지면 길로 데려온다
 const GRAVITY = 9.81;
-const COURSES = { yard: Yard, pass: Pass, dust: Dust, city: City, coast: Coast };
+const COURSES = { pass: Pass, dust: Dust, city: City, coast: Coast };
 const ROUGH = { pace: 9, drag: 1.3, grip: 0.62 }; // 길 밖: 이 속도까지는 갈 수 있고, 그 위로는 속도가 빠르게 준다
 
 const X = new Vector3(1, 0, 0);
@@ -40,14 +38,14 @@ export class Drive {
   }
 
   // 그 차가 달리는 코스
-  courseOf({ road = "yard" }) {
+  courseOf({ road }) {
     return (this.courses[road] ??= new COURSES[road](this.stage));
   }
 
   // 남길 차의 길만 두고 나머지는 메모리에서 내린다.
   keep(specs) {
     for (const [road, course] of Object.entries(this.courses)) {
-      if (!course.place || specs.some((spec) => spec.road === road)) continue;
+      if (specs.some((spec) => spec.road === road)) continue;
       delete this.courses[road];
       const done = () => {
         this.stage.release(course);
@@ -57,11 +55,11 @@ export class Drive {
     }
   }
 
-  // 떠나기 전에 꼭 있어야 하는 것. 받아 올 풍경이 있는 코스는 셰이더까지 만들고 떠나야 걷히는 동안 끊기지 않는다
+  // 떠나기 전에 꼭 있어야 하는 것. 셰이더까지 만들고 떠나야 풍경이 걷히는 동안 끊기지 않는다
   async load() {
     const course = this.courseOf(this.stage.car.spec);
     await course.load();
-    if (course.place) await this.warm(course);
+    await this.warm(course);
   }
 
   warm(course) {
@@ -78,7 +76,7 @@ export class Drive {
     this.ghostReady ??= stage.prepare(this.ghost.root);
     await this.ghostReady;
     stage.renderer.initRenderTarget(stage.rear.target);
-    if (course.place && stage.car === car) stage.studio.brew(course.place.light);
+    if (stage.car === car) stage.studio.brew(course.place.light);
     await this.ghost.shape(car);
   }
 
@@ -87,7 +85,7 @@ export class Drive {
     this.car = stage.car;
     const course = (this.course = this.courseOf(this.car.spec));
     course.root.add(this.ghost.root);
-    this.moved = !course.place; // 코스의 빛으로 바꿨는지
+    this.moved = false; // 코스의 빛으로 바꿨는지
     this.sun = 1;
     this.feel = this.car.spec.drive;
     this.engine = new Engine(this.car.spec.engine);
@@ -95,8 +93,8 @@ export class Drive {
     this.cockpit = cockpit;
     course.level = this.calm.matches ? 1 : 0;
     course.wear(this.car.spec);
-    this.car.setAloft(Boolean(course.hilly));
-    stage.reach(course.hilly ? 900 : 240);
+    this.car.setAloft(true);
+    stage.reach(900);
     this.car.dry();
     // 카메라는 보던 자리에서 이어서 차 뒤로 돌아간다.
     this.now = { ...stage.rig.now };
@@ -138,22 +136,11 @@ export class Drive {
     this.left = 0;
     this.off = false;
     this.back = null; // 길 밖에 있을 때 길 쪽 방향
-    this.lost = 0;
     this.lookAz = heading + Math.PI;
     this.engine.rest();
     this.course.lift(0);
     this.course.lift(1);
     this.car.park();
-  }
-
-  // 길을 잃었을 때: 마지막으로 지난 게이트에서 이어서 달린다. 시간은 그대로 흐른다.
-  rescue() {
-    const { course, now } = this;
-    this.stand(course.gates[(this.gate + course.gates.length - 1) % course.gates.length]);
-    now.az = this.lookAz;
-    this.vel.az = 0;
-    this.from.x = this.from.z = 0;
-    this.stage.wake();
   }
 
   beginLap(rolling) {
@@ -190,13 +177,12 @@ export class Drive {
 
   // 풍경이 화면을 다 덮었는지. 그 뒤로는 캔버스 뒤의 하늘이 필요 없다
   get covered() {
-    return Boolean(this.course?.place) && this.course.level >= 1;
+    return this.course?.level >= 1;
   }
 
   // 차가 받는 빛. 코스의 빛으로 바뀌는 동안 구름이 지나가듯 어두워졌다 밝아지고, 나무 그늘에서는 줄어든다
   get daylight() {
     const { level } = this.course;
-    if (!this.course.place) return 1;
     return (this.moved ? 0.3 + 0.7 * smooth(level, 0.14, 0.55) : 1 - 0.7 * smooth(level, 0, 0.14)) * mix(0.6, 1.08, this.sun);
   }
 
@@ -238,10 +224,8 @@ export class Drive {
     }
     if (this.off && fast > ROUGH.pace) along -= Math.sign(v) * (fast - ROUGH.pace) * ROUGH.drag;
     // 비탈에서는 아래로 끌린다. 페달을 놓고 서면 그 자리에 머문다.
-    if (this.course.hilly) {
-      this.on = this.course.route.find(body.x, body.z, this.on.index);
-      if (input.gas || fast > 0.4) along -= GRAVITY * this.climb;
-    }
+    this.on = this.course.route.find(body.x, body.z, this.on.index);
+    if (input.gas || fast > 0.4) along -= GRAVITY * this.climb;
     if (input.hand) along -= Math.sign(v) * Math.min(6.5, fast / dt);
     along -= Math.sign(v) * Math.min(0.5 + fast * 0.035, fast / dt);
 
@@ -295,7 +279,7 @@ export class Drive {
       if (strength < 0.08 || this.speed < 2) return this.course.lift(which);
       const { rear, track } = car.axles;
       const [x, z] = [body.x + sin * rear + cos * track * side, body.z + cos * rear - sin * track * side];
-      this.course.mark(which, x, z, Math.atan2(this.vx, this.vz), this.course.hilly ? this.course.route.find(x, z, this.on.index).y : 0, strength);
+      this.course.mark(which, x, z, Math.atan2(this.vx, this.vz), this.course.route.find(x, z, this.on.index).y, strength);
     });
   }
 
@@ -361,20 +345,12 @@ export class Drive {
 
   // 길 위에 있는지 살핀다. 게이트를 지나쳤으면 시간을 더하고 다음 게이트로 넘어가서, 되돌아갈 일이 없다.
   watch(dt) {
-    const { course, body } = this;
-    if (!course.hilly) this.on = course.route.find(body.x, body.z);
-    const { on } = this;
-    const { away } = on;
-    const off = away > course.route.half + OFF;
+    const { course, body, on } = this;
+    const off = on.away > course.route.half + OFF;
     this.back = off ? Math.atan2(on.x - body.x, on.z - body.z) : null;
     if (off !== this.off) {
       this.off = off;
       this.onEvent(off ? "off" : "on");
-    }
-    this.lost = Math.max(0, this.lost - dt);
-    if (away > LOST && !this.lost) {
-      this.lost = 1.5; // 데려오지 못했으면 조금 뒤에 다시 알린다
-      this.onEvent("lost");
     }
     if (off || body.ahead <= 0 || Math.cos(body.heading - on.heading) < 0) return;
     let skipped = 0;
@@ -410,12 +386,12 @@ export class Drive {
     this.brake += ((body.ahead > 0.2 && (input.brake || input.hand) ? 1 : 0) - this.brake) * ease(24, dt);
     const dark = smooth(stage.now.dark, 0.3, 1);
     const floor = course.step(dt, { ...body, dark, on: this.on, calm: this.calm.matches });
-    if (course.place) this.sun = mix(this.sun, course.sunAt(this.on), ease(12, dt));
+    this.sun = mix(this.sun, course.sunAt(this.on), ease(12, dt));
     if (!this.moved && course.level > 0.14) {
       this.moved = true;
       stage.studio.use(course.place.light, { keep: true });
     }
-    this.ghost.follow(this.best?.path, this.running ? this.time : 0, body, (course.place ?? this.car.spec.place).deep ? 1 : dark, course);
+    this.ghost.follow(this.best?.path, this.running ? this.time : 0, body, course.place.deep ? 1 : dark, course);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     const looking = this.cockpit ? this.sit(dt) : this.follow(dt);
     this.onEvent("frame");
