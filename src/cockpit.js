@@ -5,7 +5,7 @@ import { isTrail } from "./ghost.js";
 import { Sound } from "./sound.js";
 
 const $ = (selector) => document.querySelector(selector);
-const STORE = "showroom:records"; // 차마다 { time, splits, path }
+const STORE = "showroom:records"; // 차마다 { time, splits, path, road }. road는 달린 코스이고, 시승장에서 달린 기록에는 없다
 const KEYS = {
   ArrowUp: "gas", KeyW: "gas",
   ArrowDown: "brake", KeyS: "brake",
@@ -23,13 +23,13 @@ const laps = {
       return {};
     }
   },
-  best(id) {
+  best({ id, road }) {
     const lap = this.all()[id];
-    return Number.isFinite(lap?.time) && Array.isArray(lap.splits) && isTrail(lap.path) ? lap : null;
+    return Number.isFinite(lap?.time) && lap.road === road && Array.isArray(lap.splits) && isTrail(lap.path) ? lap : null;
   },
-  save(id, lap) {
+  save({ id, road }, lap) {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ ...this.all(), [id]: lap }));
+      localStorage.setItem(STORE, JSON.stringify({ ...this.all(), [id]: { ...lap, road } }));
     } catch {
       // 이번에 달리는 동안의 기록만 남는다
     }
@@ -68,9 +68,13 @@ export class Cockpit {
       this.stage.wake();
       back();
     });
-    this.drawMap();
     this.bindKeys();
     this.bindPad();
+  }
+
+  // 떠나기 전에 꼭 있어야 하는 것
+  load() {
+    return this.drive.courseOf(this.stage.car.spec).load();
   }
 
   // 한가할 때 미리 해 두는 준비
@@ -82,8 +86,9 @@ export class Cockpit {
   start(cockpit) {
     this.on = true;
     this.spec = this.stage.car.spec;
-    this.drive.best = laps.best(this.spec.id);
+    this.drive.best = laps.best(this.spec);
     this.drive.start({ cockpit });
+    this.drawMap();
     this.sound.start(this.spec.engine.voice);
     this.sit(cockpit);
     this.greet();
@@ -162,7 +167,7 @@ export class Cockpit {
       const cones = `${detail.missed ? ` 게이트 ${detail.missed}개를 지나쳤어요.` : ""}${detail.hits ? ` 고깔 ${detail.hits}개를 쳤어요.` : ""}`;
       if (record) {
         drive.best = { time: detail.time, splits: detail.splits, path: detail.path };
-        laps.save(this.spec.id, drive.best);
+        laps.save(this.spec, drive.best);
       }
       this.say(`한 바퀴 ${seconds(detail.time)}초. ${!before ? "첫 기록이에요. 이제 유령차가 이 기록으로 달려요." : record ? `${seconds(before - detail.time)}초 빨라졌어요.` : `최고 기록은 ${seconds(before)}초예요.`}${cones}`, 6);
       this.result = true;
@@ -185,7 +190,8 @@ export class Cockpit {
   // ---- 작은 지도. 출발할 때 보는 쪽이 위다.
 
   drawMap() {
-    const { line } = this.drive.course;
+    const { line } = this.drive.course.route;
+    this.shownGate = null;
     const map = $("#map");
     const xs = line.map(({ x }) => -x);
     const ys = line.map(({ z }) => -z);

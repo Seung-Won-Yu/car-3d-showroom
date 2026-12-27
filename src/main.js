@@ -112,10 +112,11 @@ function setDark(on) {
 
 // 배경은 차가 서 있는 곳을 따라간다. 차가 사라졌다 나타나는 동안 색이 이어서 바뀐다.
 function tint() {
-  const { place } = spec;
+  const place = (cockpit.on && cockpit.drive.place) || spec.place;
   for (const part of ["top", "haze", "floor"]) app.style.setProperty(`--day-${part}`, place[part]);
   app.style.setProperty("--night-haze", place.night);
   app.dataset.deep = String(Boolean(place.deep));
+  app.dataset.wild = String(place !== spec.place); // 풍경 속을 달리는 중. 글자 뒤에 안개를 깐다
   $('meta[name="theme-color"]').content = stage.dark ? "#08090a" : place.top;
 }
 
@@ -306,14 +307,28 @@ function hover(x, y) {
 
 // ---- 시승
 
-function startDrive() {
+async function startDrive() {
   if (!ready() || cockpit.on || app.dataset.ready !== "true") return;
-  turn += 1; // 기다리던 화면 전환을 그만둔다
+  const mine = ++turn; // 기다리던 화면 전환을 그만둔다
   endCloseUp();
   setDoors(false);
+  // 길을 아직 다 받지 못했으면 기다렸다가 떠난다. 그사이 다른 것을 고르면 그만둔다.
+  const late = setTimeout(() => mine === turn && say("길을 불러오는 중이에요"), 200);
+  try {
+    await cockpit.load();
+  } catch (error) {
+    console.error(error);
+    if (mine === turn) say("길을 불러오지 못했어요. 다시 눌러 주세요.");
+    return;
+  } finally {
+    clearTimeout(late);
+  }
+  if (mine !== turn || !ready()) return;
+  say(spec.line);
   delete canvas.dataset.over;
   app.dataset.mode = "drive";
   cockpit.start(view === "interior");
+  tint();
   canvas.focus({ preventScroll: true });
 }
 
@@ -325,6 +340,7 @@ function leaveDrive() {
     leaving = false;
     view = cockpit.drive.cockpit ? "interior" : "exterior";
     cockpit.stop();
+    tint();
     app.dataset.mode = "show";
     check("view", view);
     applyView({ snap: true });

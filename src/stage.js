@@ -125,6 +125,13 @@ export class Stage {
     this.wake();
   }
 
+  // 얼마나 멀리까지 그릴지(m)
+  reach(far) {
+    this.camera.far = far;
+    this.rear.camera.far = far;
+    this.rear.camera.updateProjectionMatrix();
+  }
+
   setCabin(inside) {
     this.inside = inside;
     this.car?.setCabin(inside);
@@ -140,18 +147,20 @@ export class Stage {
   light() {
     const { dark } = this.now;
     const { studio, inside } = this;
+    const place = this.pilot.place ?? this.car?.spec.place;
+    const daylight = this.pilot.daylight ?? 1;
     const night = dark > 0.5;
     const lamp = (this.pilot.glow ?? 0) * dark; // 가로등 아래를 지나는 순간
     if (inside) {
       // 실내는 밤에도 낮 조명을 낮춰서 쓴다. 가는 등만 남기면 핸들과 좌석이 보이지 않는다.
       this.scene.environment = studio.day.texture;
-      this.scene.environmentIntensity = mix(1.9, this.car?.spec.place.deep ? 1.5 : 0.85, smooth(dark, 0, 0.8)) + lamp * 0.8;
+      this.scene.environmentIntensity = (mix(1.9, place?.deep ? 1.5 : 0.85, smooth(dark, 0, 0.8)) + lamp * 0.8) * mix(daylight, 1, dark);
     } else {
       this.scene.environment = (night ? studio.night : studio.day).texture;
-      this.scene.environmentIntensity = (night ? 1.4 + lamp * 1.6 : 1) * Math.max(0.03, night ? smooth(dark, 0.55, 1) : 1 - smooth(dark, 0, 0.45));
+      this.scene.environmentIntensity = (night ? 1.4 + lamp * 1.6 : daylight) * Math.max(0.03, night ? smooth(dark, 0.55, 1) : 1 - smooth(dark, 0, 0.45));
     }
     this.car?.setLights(smooth(dark, 0.4, 0.62), this.pilot.lamps);
-    if (this.car) this.rear.tint(this.car.spec.place, dark);
+    if (place) this.rear.tint(place, dark);
   }
 
   // 화면의 한 점에 있는 부분: "door", "wheel", "lamp" 또는 null

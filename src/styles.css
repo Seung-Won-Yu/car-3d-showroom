@@ -127,6 +127,16 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 }
 /* 달릴 때는 알림이 길어져서 더 넓게 깐다 */
 #app[data-mode="drive"][data-view="interior"] .top::before { inset-block-end: -40px; background: radial-gradient(560px 100% at 0 0, #0b0d0e 58%, transparent), radial-gradient(420px 100% at 100% 0, #0b0d0e 30%, transparent); }
+/* 풍경 속을 달릴 때는 나무와 비탈이 글자 뒤로 지나가므로 양쪽 위에 안개를 깐다 */
+#app[data-wild="true"][data-view="exterior"] .top { --cloud: var(--back-haze); }
+#app[data-wild="true"][data-view="exterior"] .top::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -56px;
+  z-index: -1;
+  background: radial-gradient(480px 100% at 0 0, var(--cloud) 46%, transparent), radial-gradient(420px 100% at 100% 0, var(--cloud) 34%, transparent);
+  opacity: 0.62;
+}
 
 h1 { grid-area: title; font-size: 1rem; font-weight: 600; }
 h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }

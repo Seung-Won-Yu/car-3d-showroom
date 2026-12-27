@@ -1,6 +1,6 @@
 // 계기판: 모델 안의 화면에 속도와 지도를 그리고, 바늘을 돌린다.
 import { CanvasTexture, BufferAttribute, CircleGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from "three";
-import { LINE } from "./course.js";
+import { routeOf } from "./route.js";
 
 const DEG = Math.PI / 180;
 const FONT = 'Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif';
@@ -25,13 +25,13 @@ function arc(pen, x, y, r, from, to, width, color) {
   pen.stroke();
 }
 
-function course(pen, at, x, y, w, h, colors) {
-  const xs = LINE.map((p) => -p.x), ys = LINE.map((p) => -p.z);
+function course(pen, { line }, at, x, y, w, h, colors) {
+  const xs = line.map((p) => -p.x), ys = line.map((p) => -p.z);
   const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const scale = Math.min(w / (right - left), h / (bottom - top));
   const place = (px, pz) => [x + w / 2 + (-px - (left + right) / 2) * scale, y + h / 2 + (-pz - (top + bottom) / 2) * scale];
   pen.beginPath();
-  LINE.forEach((p) => pen.lineTo(...place(p.x, p.z)));
+  line.forEach((p, i) => i % 3 || pen.lineTo(...place(p.x, p.z)));
   pen.closePath();
   pen.lineWidth = 5;
   pen.lineJoin = "round";
@@ -81,9 +81,10 @@ const SCREENS = {
       wide: 768,
       key: (s) => (s.spot ? `${s.spot.x.toFixed(0)}/${s.spot.z.toFixed(0)}/${s.passed}` : "rest"),
       draw(pen, w, h, s) {
-        course(pen, s.spot, w * 0.08, h * 0.12, w * 0.34, h * 0.76, { line: "#5d646a", dot: "#fff" });
-        write(pen, "시승 코스", w * 0.54, h * 0.4, h * 0.13, { align: "left" });
-        write(pen, s.spot ? `게이트 ${s.passed}` : "250 m", w * 0.54, h * 0.6, h * 0.11, { align: "left", color: "#9aa0a4", weight: 500 });
+        const route = routeOf("pass");
+        course(pen, route, s.spot, w * 0.08, h * 0.12, w * 0.34, h * 0.76, { line: "#5d646a", dot: "#fff" });
+        write(pen, "산길", w * 0.54, h * 0.4, h * 0.13, { align: "left" });
+        write(pen, s.spot ? `게이트 ${s.passed}` : `${Math.round(route.length / 10) * 10} m`, w * 0.54, h * 0.6, h * 0.11, { align: "left", color: "#9aa0a4", weight: 500 });
       },
     },
   },

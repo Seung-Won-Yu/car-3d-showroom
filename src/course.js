@@ -1,4 +1,4 @@
-// 시승 코스: 스튜디오 바닥에 그린 길, 고깔, 타이어 자국. 차가 전시된 자리가 곧 출발선이다.
+// 코스: 게이트, 고깔, 타이어 자국과 그 규칙. 길과 풍경은 이어받은 쪽(yard.js, pass.js)이 그린다.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -19,41 +19,11 @@ import {
   Vector4,
 } from "three";
 import { clamp, ease, smooth } from "./motion.js";
-import { GRAIN, LAMP, Roadside } from "./roadside.js";
 
-const DEG = Math.PI / 180;
-export const HALF = 3.6; // 길 너비의 절반(m)
-const GATES = 8;
-const CURB = 0.6; // 굽은 길 안쪽에 까는 연석의 너비(m)
 const CONE = { high: 0.52, wide: 0.17 };
 
-// [길이(m), 그동안 도는 각도]. 왼쪽으로 돌면 +. 한 바퀴를 돌면 정확히 출발선으로 돌아온다.
-const PATH = [[22, 0], [28.798, 110], [17.122, 0], [12.217, 70], [4, 0], [13.963, -50], [8, 0], [25.133, 120], [12, 0], [17.802, -60], [6, 0], [41.539, 170], [41.641, 0]];
-
-// 1m보다 촘촘한 간격으로 걸어가며 가운데 선을 만든다.
-function trace() {
-  const line = [];
-  let x = 0, z = 0, heading = 0, along = 0;
-  for (const [length, degrees] of PATH) {
-    const count = Math.max(1, Math.round(length / 0.7));
-    const step = length / count;
-    const bend = (degrees * DEG) / count;
-    for (let i = 0; i < count; i += 1) {
-      line.push({ x, z, heading, along, bend: bend / step });
-      x += Math.sin(heading + bend / 2) * step;
-      z += Math.cos(heading + bend / 2) * step;
-      heading += bend;
-      along += step;
-    }
-  }
-  return { line, length: along };
-}
-
-const { line: LINE, length: LENGTH } = trace();
-export { LINE };
-
 // 전조등이 바닥의 한 점을 얼마나 비추는지. car는 (x, z, sin 방향, cos 방향)
-const BEAM = `
+export const BEAM = `
   float beam(vec2 at, vec4 car) {
     vec2 away = at - car.xy;
     float front = dot(away, car.zw);
@@ -61,139 +31,64 @@ const BEAM = `
     return smoothstep(0.5, 4.0, front) * exp(-side * side * 1.6) * exp(-front / 17.0);
   }`;
 
-const ROAD_VERTEX = `
-  attribute vec3 road; varying vec3 at; varying vec3 world;
-  void main() { at = road; world = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
-// 길바닥, 가장자리 선, 연석, 출발선, 다음 게이트를 한 번에 그린다. 밤에는 전조등과 가로등이 닿는 곳만 또렷하다.
-// at은 (길 가운데에서 왼쪽으로 떨어진 거리, 출발선에서 온 거리, 굽은 정도)
-const ROAD_FRAGMENT = `
-  uniform float level, dark, goal, beat, lap; uniform vec4 car; varying vec3 at; varying vec3 world;
-  ${BEAM}
-  ${GRAIN}
+// 길에 칠한 선. at은 (길 가운데에서 왼쪽으로 떨어진 거리, 출발선에서 온 거리, 굽은 정도)
+export const PAINT = `
+  uniform float goal, beat, lap; varying vec3 at;
   float stripe(float d, float w) {
     float soft = max(fwidth(d), 1e-4);
     return (1.0 - smoothstep(w - soft, w + soft, abs(d))) * min(1.0, 2.0 * w / soft);
   }
   float ahead(float to) { return mod(at.y - to + lap * 0.5, lap) - lap * 0.5; }
-  void main() {
-    float far = distance(world, cameraPosition);
-    float edge = stripe(abs(at.x) - ${HALF.toFixed(2)}, 0.06);
-    float inside = 1.0 - smoothstep(${(HALF - 0.02).toFixed(2)}, ${(HALF + 0.02).toFixed(2)}, abs(at.x));
-    float middle = stripe(at.x, 0.045) * step(fract(at.y / 5.0), 0.36) * 0.55;
+  // 출발선의 바둑무늬와 다음 게이트
+  float board(float far) {
     float start = ahead(0.0);
     vec2 check = floor(vec2(at.x, start) / 0.45);
-    float board = step(abs(start), 0.9) * mod(check.x + check.y, 2.0) * smoothstep(60.0, 20.0, far);
-    float next = stripe(ahead(goal), 0.16 + beat * 0.5) * inside;
-
-    float over = at.x * sign(at.z) - ${(HALF + 0.08).toFixed(2)};
-    float curb = smoothstep(0.012, 0.045, abs(at.z)) * smoothstep(0.0, 0.03, over) * smoothstep(${CURB.toFixed(2)}, ${(CURB - 0.03).toFixed(2)}, over);
-    float blur = clamp(fwidth(at.y) * 1.4, 0.02, 0.5);
-    vec3 block = mix(vec3(0.95), vec3(0.89, 0.28, 0.04), smoothstep(0.25 - blur * 0.5, 0.25 + blur * 0.5, abs(fract(at.y / 1.4) - 0.5)));
-
-    float slot = mod(at.y, lap / ${LAMP.count.toFixed(1)}) - lap / ${(LAMP.count * 2).toFixed(1)};
-    float off = at.x - ${LAMP.across.toFixed(2)};
-    float lamp = exp(-(slot * slot + off * off) / 15.0);
-    float light = mix(0.92, min(1.0, 0.3 + beam(world.xz, car) * 1.5 + lamp * 0.8), dark);
-
-    // 차들이 지나간 자리는 조금 더 짙다. 굽은 길에서는 안쪽으로 붙는다.
-    float rut = (abs(at.x - at.z * 14.0) - 0.78) / 0.42;
-    float worn = exp(-rut * rut);
-    float tar = inside * (mix(0.17, 0.3, dark) + worn * 0.05 + grain(world.xz, far) * 0.11);
-
-    float paint = max(max(edge, middle), max(board, next) * inside);
-    vec3 tint = mix(vec3(1.0), block, curb);
-    float cover = max(paint, curb) * light;
-    float alpha = mix(tar, 1.0, cover);
-    gl_FragColor = vec4(tint * cover / max(alpha, 0.001), alpha * level * (1.0 - smoothstep(38.0, 92.0, far)));
-  }`;
+    return step(abs(start), 0.9) * mod(check.x + check.y, 2.0) * smoothstep(60.0, 20.0, far);
+  }
+  float gate() { return stripe(ahead(goal), 0.16 + beat * 0.5); }`;
 
 export class Course {
-  constructor() {
+  constructor(route) {
     this.root = new Group();
-    this.line = LINE;
-    this.length = LENGTH;
+    this.route = route;
+    this.gates = route.gates;
     this.level = 0;
+    this.opening = 0.7; // 길이 나타나는 데 걸리는 시간(초)
     this.beat = 0;
-    this.road = this.makeRoad();
-    this.gates = Array.from({ length: GATES }, (_, i) => this.at((LENGTH * i) / GATES));
-    this.makeCones();
-    this.makeMarks();
-    this.side = new Roadside(Array.from({ length: LAMP.count }, (_, i) => this.at((LENGTH * (i + 0.5)) / LAMP.count)));
-    this.root.add(this.side.root);
-  }
-
-  // 가장 가까운 길 위의 점과 거기까지의 거리
-  nearest(x, z) {
-    let best = null;
-    let near = Infinity;
-    for (const point of this.line) {
-      const away = (point.x - x) ** 2 + (point.z - z) ** 2;
-      if (away < near) [best, near] = [point, away];
-    }
-    return { point: best, away: Math.sqrt(near) };
+    // 길과 풍경의 셰이더가 같이 쓰는 값
+    this.look = { level: { value: 0 }, dark: { value: 0 }, goal: { value: 0 }, beat: { value: 0 }, lap: { value: route.length }, car: { value: new Vector4(0, 0, 0, 1) } };
   }
 
   // 게이트에서 길을 따라 얼마나 더 갔는지. 아직 못 갔으면 -
   beyond(gate, along) {
+    const { length } = this.route;
     const gap = along - this.gates[gate].along;
-    return gap - this.length * Math.round(gap / this.length);
+    return gap - length * Math.round(gap / length);
   }
 
-  at(along) {
-    const index = Math.round((along / this.length) * this.line.length) % this.line.length;
-    return this.line[index];
+  // 길의 기울기에 맞춰 놓는다. on은 route.find()로 찾은 자리
+  settle(node, heading, on) {
+    const { slope } = on;
+    node.position.y = on.y;
+    node.rotation.order = "YXZ";
+    node.rotation.set(-Math.atan(slope * Math.cos(on.heading - heading)), heading, Math.atan(slope * Math.sin(on.heading - heading)));
   }
 
-  makeRoad() {
-    const reach = HALF + CURB + 0.15;
-    const points = [...this.line, { ...this.line[0], along: this.length }];
-    const position = new Float32Array(points.length * 6);
-    const road = new Float32Array(points.length * 6);
-    // 굽은 정도를 앞뒤로 고르게 펴서 연석이 서서히 시작하고 끝난다
-    const bend = (i) => [-3, -2, -1, 0, 1, 2, 3].reduce((sum, k) => sum + this.line[(i + k + this.line.length) % this.line.length].bend, 0) / 7;
-    const index = [];
-    points.forEach(({ x, z, heading, along }, i) => {
-      for (const side of [1, -1]) {
-        const at = i * 2 + (side > 0 ? 0 : 1);
-        position.set([x + Math.cos(heading) * reach * side, 0.001, z - Math.sin(heading) * reach * side], at * 3);
-        road.set([reach * side, along, bend(i)], at * 3);
-      }
-      if (i) index.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
-    });
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(position, 3));
-    geometry.setAttribute("road", new BufferAttribute(road, 3));
-    geometry.setIndex(index);
-    const material = new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-      side: 2,
-      uniforms: { level: { value: 0 }, dark: { value: 0 }, goal: { value: 0 }, beat: { value: 0 }, lap: { value: this.length }, car: { value: new Vector4(0, 0, 0, 1) } },
-      vertexShader: ROAD_VERTEX,
-      fragmentShader: ROAD_FRAGMENT,
-    });
-    const mesh = new Mesh(geometry, material);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = -2;
-    this.root.add(mesh);
-    return material.uniforms;
-  }
-
-  // 게이트 양쪽과 굽은 길 안쪽에 세운다.
-  makeCones() {
+  // 게이트 양쪽에 세운다. bends면 굽은 길 안쪽에도 세운다.
+  makeCones({ bends }) {
+    const { line, half } = this.route;
     this.cones = [];
-    const stand = ({ x, z, heading }, side) => {
-      const cone = { home: new Vector3(x + Math.cos(heading) * side, 0, z - Math.sin(heading) * side) };
+    const stand = ({ x, y, z, heading, slope }, side) => {
+      const cone = { home: new Vector3(x + Math.cos(heading) * side, y, z - Math.sin(heading) * side), slope: [Math.sin(heading) * slope, Math.cos(heading) * slope] };
       if (this.cones.every(({ home }) => home.distanceTo(cone.home) > 1.6)) this.cones.push(cone);
     };
-    for (const gate of this.gates) for (const side of [1, -1]) stand(gate, side * (HALF + 0.15));
+    for (const gate of this.gates) for (const side of [1, -1]) stand(gate, side * (half + 0.15));
     let since = 0;
-    for (const point of this.line) {
+    for (const point of bends ? line : []) {
       const tight = Math.abs(point.bend) > 0.02;
       since = tight ? since + 1 : 0;
-      if (tight && since % 5 === 3) stand(point, Math.sign(point.bend) * (HALF + 0.15));
+      if (tight && since % 5 === 3) stand(point, Math.sign(point.bend) * (half + 0.15));
     }
 
     const { high, wide } = CONE;
@@ -207,7 +102,7 @@ export class Course {
     shell.setAttribute("color", new BufferAttribute(color, 3));
     const plastic = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
     plastic.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { car: this.road.car, dark: this.road.dark });
+      Object.assign(shader.uniforms, { car: this.look.car, dark: this.look.dark });
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", `#include <common>\nuniform vec4 car; varying float vBeam; ${BEAM}`)
         .replace("#include <project_vertex>", "#include <project_vertex>\nvBeam = beam((instanceMatrix * vec4(transformed, 1.0)).xz, car);");
@@ -250,18 +145,18 @@ export class Course {
     this.root.add(mesh);
   }
 
-  // which: 왼쪽 0, 오른쪽 1. heading은 미끄러지는 방향
-  mark(which, x, z, heading, strength) {
+  // which: 왼쪽 0, 오른쪽 1. heading은 미끄러지는 방향, height는 그 자리의 길 높이
+  mark(which, x, z, heading, height, strength) {
     const { marks } = this;
-    const edge = [x + Math.cos(heading) * 0.08, z - Math.sin(heading) * 0.08, x - Math.cos(heading) * 0.08, z + Math.sin(heading) * 0.08, strength];
+    const edge = [x + Math.cos(heading) * 0.08, z - Math.sin(heading) * 0.08, x - Math.cos(heading) * 0.08, z + Math.sin(heading) * 0.08, strength, height + 0.0015];
     const before = marks.last[which];
     if (before && Math.hypot(before[0] - edge[0], before[1] - edge[1]) < 0.22) return;
     marks.last[which] = edge;
     if (!before) return;
     const at = marks.next * 4;
     [before, edge].forEach((e, k) => {
-      marks.position.setXYZ(at + k * 2, e[0], 0.0015, e[1]);
-      marks.position.setXYZ(at + k * 2 + 1, e[2], 0.0015, e[3]);
+      marks.position.setXYZ(at + k * 2, e[0], e[5], e[1]);
+      marks.position.setXYZ(at + k * 2 + 1, e[2], e[5], e[3]);
       marks.color.setW(at + k * 2, e[4]);
       marks.color.setW(at + k * 2 + 1, e[4]);
     });
@@ -282,7 +177,7 @@ export class Course {
   // ---- 고깔
 
   resetCones() {
-    for (const cone of this.cones) Object.assign(cone, { at: cone.home.clone(), turn: new Quaternion(), hit: false, flying: false });
+    for (const cone of this.cones) Object.assign(cone, { at: cone.home.clone(), floor: cone.home.y, turn: new Quaternion(), hit: false, flying: false });
     this.poseCones();
   }
 
@@ -295,8 +190,8 @@ export class Course {
       poser.scale.setScalar(Math.max(0.001, grown));
       poser.updateMatrix();
       this.shells.setMatrixAt(i, poser.matrix);
-      const height = clamp(1 - cone.at.y / 1.4, 0, 1);
-      poser.position.y = 0.0025;
+      const height = clamp(1 - (cone.at.y - cone.floor) / 1.4, 0, 1);
+      poser.position.y = cone.floor + 0.0025;
       poser.quaternion.identity();
       poser.scale.setScalar(Math.max(0.001, grown * height * 0.62));
       poser.updateMatrix();
@@ -332,7 +227,7 @@ export class Course {
   step(dt, { x, z, heading, dark }) {
     let alive = false;
     if (this.level < 1) {
-      this.level = Math.min(1, this.level + dt / 0.7);
+      this.level = Math.min(1, this.level + dt / this.opening);
       alive = true;
     }
     for (const cone of this.cones) {
@@ -340,9 +235,10 @@ export class Course {
       alive = true;
       cone.vel.y -= 9.8 * dt;
       cone.at.addScaledVector(cone.vel, dt);
+      cone.floor = cone.home.y + (cone.at.x - cone.home.x) * cone.slope[0] + (cone.at.z - cone.home.z) * cone.slope[1];
       cone.angle += cone.rate * dt;
-      if (cone.at.y <= 0.1 && cone.vel.y < 0) {
-        cone.at.y = 0.1;
+      if (cone.at.y <= cone.floor + 0.1 && cone.vel.y < 0) {
+        cone.at.y = cone.floor + 0.1;
         cone.vel.y *= -0.34;
         const grip = ease(7, dt * 4);
         cone.vel.x -= cone.vel.x * grip;
@@ -360,16 +256,15 @@ export class Course {
     this.beat *= Math.exp(-7 * dt);
     if (this.beat > 0.004) alive = true;
     else this.beat = 0;
-    this.road.level.value = smooth(this.level, 0, 1);
-    this.road.beat.value = this.beat;
-    this.road.dark.value = dark;
-    this.road.car.value.set(x, z, Math.sin(heading), Math.cos(heading));
-    this.side.step(this.road.level.value, dark, { x, z, heading });
+    this.look.level.value = smooth(this.level, 0, 1);
+    this.look.beat.value = this.beat;
+    this.look.dark.value = dark;
+    this.look.car.value.set(x, z, Math.sin(heading), Math.cos(heading));
     return alive;
   }
 
   aimAt(gate) {
-    this.road.goal.value = this.gates[gate].along;
+    this.look.goal.value = this.gates[gate].along;
   }
 
   // 게이트 사이로 지났는지
@@ -378,6 +273,6 @@ export class Course {
     const sin = Math.sin(heading), cos = Math.cos(heading);
     const before = (from.x - x) * sin + (from.z - z) * cos;
     const after = (to.x - x) * sin + (to.z - z) * cos;
-    return before < 0 && after >= 0 && Math.abs((to.x - x) * cos - (to.z - z) * sin) <= HALF + 0.9;
+    return before < 0 && after >= 0 && Math.abs((to.x - x) * cos - (to.z - z) * sin) <= this.route.half + 0.9;
   }
 }

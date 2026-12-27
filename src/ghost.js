@@ -157,14 +157,14 @@ export class Ghost {
 
   // 앞서 달릴 때만 보인다. 겹치거나 뒤에 있으면 내 차를 가려서 지도에만 남긴다.
   // lit: 어두운 배경에서는 밝게 그린다(0~1)
-  follow(path, time, { x, z, heading }, lit) {
+  follow(path, time, { x, z, heading }, lit, course) {
     const at = path && along(path, time);
     this.at = at;
     if (!at) return this.hide();
     const level = smooth((at.x - x) * Math.sin(heading) + (at.z - z) * Math.cos(heading), 1.5, 5);
     this.root.visible = this.dressed && level > 0.01;
     this.root.position.set(at.x, 0, at.z);
-    this.root.rotation.y = at.heading;
+    course.settle(this.root, at.heading, course.route.find(at.x, at.z));
     const { uniforms } = this.layers[1].material;
     uniforms.level.value = level;
     uniforms.color.value.copy(DIM).lerp(LIT, lit);

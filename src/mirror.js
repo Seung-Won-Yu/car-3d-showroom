@@ -118,11 +118,8 @@ export class RearView {
     look.live.value = Number(live);
     if (!live) return;
     const { camera, renderer } = this;
-    const { x, z } = car.root.position;
-    const heading = car.root.rotation.y;
-    const back = car.spec.size[2] * 0.4;
-    camera.position.set(x - Math.sin(heading) * back, EYE, z - Math.cos(heading) * back);
-    camera.rotation.y = heading;
+    camera.position.set(0, EYE, -car.spec.size[2] * 0.4).applyMatrix4(car.root.matrixWorld);
+    camera.quaternion.copy(car.root.quaternion);
     car.root.visible = false;
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);

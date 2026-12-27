@@ -63,6 +63,21 @@ DAY.morning = [
   [0.9, [15, 3, 0.1], [0, 5.6, -12], 0xcfe8f6],
   ...[-11.6, 11.6].flatMap((at) => [[0.12, [0.2, 1.7, 23], [at, 0.8, 0], 0xa3acac], [0.12, [23, 1.7, 0.2], [0, 0.8, at], 0xa3acac]]),
 ];
+// 가을 아침의 산길: 옅은 하늘, 오른쪽 앞의 낮은 해, 둘레를 두른 숲. 해의 방향은 pass.js와 같다.
+DAY.pass = [
+  [0.62, [26, 12, 26], [0, 5, 0], 0xb4cbdc],
+  [0.2, [26, 0.1, 26], [0, -0.9, 0], 0x8a8474],
+  [2.3, [18, 0.1, 18], [0, 9.6, 0], 0xcfe2f0],
+  [46, [1.5, 1.5, 1.5], [-7.7, 4.9, 6.4], 0xffd9a0],
+  [2.1, [13, 3.4, 0.1], [-4, 4.6, 12], 0xffe9cd],
+  [1.9, [0.1, 3.4, 13], [-12, 4.6, 4], 0xffe9cd],
+  [1.0, [0.1, 2.6, 18], [12, 4.4, 0], 0xd3e2ea],
+  [0.9, [15, 2.6, 0.1], [0, 4.4, -12], 0xd3e2ea],
+  ...[-11.5, 11.5].flatMap((at) => [-9, -5.5, -1.5, 3, 7.5].flatMap((along, i) => [
+    [0.1, [0.2, 1.8 + (i % 3) * 0.7, 2.6], [at, 0.4, along], i % 2 ? 0x8a5a2c : 0x3c4a30],
+    [0.1, [2.6, 1.6 + ((i + 1) % 3) * 0.7, 0.2], [along, 0.4, at], i % 2 ? 0x3c4a30 : 0x8a5a2c],
+  ])),
+];
 // 밤에는 가는 등만 남겨 차의 선을 따라 빛이 흐르게 한다.
 const NIGHT = [
   [0.012, [26, 12, 26], [0, 5, 0]],
@@ -104,12 +119,13 @@ export class Studio {
     this.next = kind === this.kind ? null : { kind, day: bake(this.renderer, DAY[kind]) };
   }
 
-  // 한 장이 커서(약 25MB) 쓰던 조명은 버린다.
-  use(kind) {
+  // 한 장이 커서(약 25MB) 쓰던 조명은 버린다. 곧 돌아올 조명이면 keep으로 남겨 둔다.
+  use(kind, { keep = false } = {}) {
     this.brew(kind);
     if (!this.next) return;
-    this.day.dispose();
-    Object.assign(this, this.next, { next: null });
+    const old = { kind: this.kind, day: this.day };
+    if (!keep) old.day.dispose();
+    Object.assign(this, this.next, { next: keep ? old : null });
   }
 
   // GPU에 올려 둔 것이 사라졌을 때도 다시 부른다.

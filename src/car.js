@@ -323,6 +323,11 @@ export class Car {
     }
   }
 
+  // 비탈진 길에서는 바닥에 비친 전조등 빛을 코스가 대신 그린다. 평평한 판이라 길에 파묻히기 때문이다.
+  setAloft(aloft) {
+    this.aloft = aloft;
+  }
+
   // level: 전조등과 계기판(0~1), brake: 브레이크등(0~1), reverse: 후진등(0 또는 1)
   setLights(level, { brake = 0, reverse = 0 } = {}) {
     const tail = Math.max(level * 0.6, brake);
@@ -336,7 +341,7 @@ export class Car {
     }
     for (const [kind, value] of [["head", level], ["tail", tail]]) {
       this.lamps[kind].forEach((light, i) => {
-        light.visible = value > 0.004;
+        light.visible = value > 0.004 && !(this.aloft && kind === "head" && !i);
         // 밝은 바닥에서는 바닥에 비친 불빛(맨 앞)이 거의 보이지 않아야 한다.
         light.material.uniforms.level.value = value * (i ? 1 : 0.2 + 0.8 * level);
       });
@@ -372,7 +377,7 @@ export class Car {
     for (const key of ["roll", "steer", "pitch", "lean"]) this.now[key] = this.vel[key] = 0;
     this.now.steer = this.steer;
     this.root.position.set(0, 0, 0);
-    this.root.rotation.y = 0;
+    this.root.rotation.set(0, 0, 0);
     this.chassis.position.y = 0;
     this.chassis.rotation.set(0, 0, 0);
     this.turnWheels(0);
