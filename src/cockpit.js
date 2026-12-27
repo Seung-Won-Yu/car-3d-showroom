@@ -197,7 +197,8 @@ export class Cockpit {
     const ys = line.map(({ z }) => -z);
     const [left, top] = [Math.min(...xs), Math.min(...ys)];
     map.setAttribute("viewBox", `${left} ${top} ${Math.max(...xs) - left} ${Math.max(...ys) - top}`);
-    map.querySelector("path").setAttribute("d", `M${line.map((_, i) => `${xs[i].toFixed(1)} ${ys[i].toFixed(1)}`).join("L")}Z`);
+    const track = `M${line.map((_, i) => `${xs[i].toFixed(1)} ${ys[i].toFixed(1)}`).join("L")}Z`;
+    for (const path of map.querySelectorAll("path")) path.setAttribute("d", track);
     this.edge = { left: left - 3, top: top - 3, right: Math.max(...xs) + 3, bottom: Math.max(...ys) + 3 };
     this.els.dot = map.querySelector(".me");
     this.els.ghost = map.querySelector(".ghost");

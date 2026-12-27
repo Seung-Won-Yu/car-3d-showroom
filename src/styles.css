@@ -141,7 +141,11 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   background: radial-gradient(480px 100% at 0 0, var(--cloud) 46%, transparent), radial-gradient(420px 100% at 100% 0, var(--cloud) 34%, transparent);
   opacity: 0.72;
 }
-#app[data-wild="true"] .map path { opacity: 0.85; }
+/* 어두운 도심은 간판과 창이 환해서 하늘빛 대신 짙은 색을 깐다 */
+#app[data-wild="true"][data-deep="true"][data-view="exterior"] .top { --cloud: var(--back-top); }
+#app[data-wild="true"][data-deep="true"][data-view="exterior"] .top::before { opacity: 0.85; }
+#app[data-wild="true"] .map path { opacity: 0.9; }
+#app[data-wild="true"] .map .under { stroke: var(--paper); stroke-width: 4.5px; opacity: 0.5; }
 
 h1 { grid-area: title; font-size: 1rem; font-weight: 600; }
 h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
@@ -307,6 +311,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 
 .map { grid-area: map; justify-self: end; width: auto; height: 104px; margin-top: 6px; overflow: visible; fill: none; stroke: currentColor; }
 .map path { stroke-width: 1.5px; opacity: 0.55; }
+.map .under { stroke: none; }
 .map line { stroke-width: 2.5px; }
 .map :is(path, line) { vector-effect: non-scaling-stroke; }
 .map circle { fill: currentColor; stroke: none; }
