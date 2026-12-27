@@ -26,6 +26,7 @@ export class Stage {
     this.site = new Site(this, calm);
     this.camera = new PerspectiveCamera(28, 1, 0.05, 240);
     this.rig = new Rig(this.camera);
+    this.lens = null; // 사진 화면에서는 photo.js가 대신 그린다
     this.pilot = this.rig; // 카메라를 맡은 쪽. 시승할 때는 Drive가 넘겨받는다.
     this.images = new ImageBitmapLoader().setOptions({ premultiplyAlpha: "none", colorSpaceConversion: "none" });
     this.gltf = new GLTFLoader();
@@ -266,13 +267,18 @@ export class Stage {
       alive = true;
     }
     if (alive) this.light();
+    if (this.lens) alive = this.lens.moving;
     alive = this.car.gauges.show(this.pilot.dash ?? parked(), { seated: this.inside, now }) || alive;
 
     this.useRatio(alive ? this.motionRatio : this.full);
-    this.rear.draw(this.scene, this.car, this.camera, this.inside && this.site.open);
-    if (this.site.open) this.site.course.reflect?.(this.camera);
-    this.renderer.render(this.scene, this.camera);
+    // 사진을 겹쳐 그리는 동안에는 화면을 건드리지 않는다
+    if (!this.lens?.draw(alive, interval)) {
+      this.rear.draw(this.scene, this.car, this.camera, this.inside && this.site.open);
+      if (this.site.open) this.site.course.reflect?.(this.camera);
+      this.renderer.render(this.scene, this.camera);
+    }
     this.onDraw?.();
+    alive ||= Boolean(this.lens?.waiting);
 
     if (alive) requestAnimationFrame(this.tick);
     else this.running = false;

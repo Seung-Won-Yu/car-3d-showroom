@@ -58,7 +58,7 @@ export function plan(course, path, ran) {
   const { route } = course;
   const end = lasts(path);
   const last = Math.max(3, ran - 2.7); // 마지막은 결승선 너머에서 들어오는 차를 본다
-  const shots = [{ kind: "side", from: 0, to: 2.6, eye: place(route, 8.5, -route.half * 0.62, 0.6) }];
+  const shots = [{ kind: "side", from: 0, to: 2.6, eye: place(route, 9, -route.half * 0.9, 0.6) }];
   let turn = 0;
   while (shots.at(-1).to < last - 0.6) {
     const from = shots.at(-1).to;

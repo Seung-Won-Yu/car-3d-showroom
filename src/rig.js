@@ -1,21 +1,21 @@
 // 카메라 하나를 스프링으로 움직인다. 입력을 잠그는 구간이 없어서 이동 중에도 언제든 방향을 바꿀 수 있다.
 import { clamp, moving, spring, wrap } from "./motion.js";
 
-const KEYS = ["az", "pol", "dist", "x", "y", "z", "fov", "shift"];
+const KEYS = ["az", "pol", "dist", "x", "y", "z", "fov", "shift", "slide"];
 
-// 바라보는 점(x, y, z) 둘레의 각도와 거리로 카메라를 놓는다. shift는 글자가 가린 만큼 화면을 밀어 올리는 비율
-export function aim(camera, { az, pol, dist, x, y, z, fov, shift }, { width, height }) {
+// 바라보는 점(x, y, z) 둘레의 각도와 거리로 카메라를 놓는다. shift와 slide는 글자가 가린 만큼 화면을 위와 옆으로 미는 비율
+export function aim(camera, { az, pol, dist, x, y, z, fov, shift, slide = 0 }, { width, height }) {
   const flat = dist * Math.sin(pol);
   camera.position.set(x + flat * Math.sin(az), y + dist * Math.cos(pol), z + flat * Math.cos(az));
   camera.lookAt(x, y, z);
   camera.fov = fov;
-  camera.setViewOffset(width, height, 0, shift * height, width, height);
+  camera.setViewOffset(width, height, slide * width, shift * height, width, height);
 }
 
 export class Rig {
   constructor(camera) {
     this.camera = camera;
-    this.now = { az: 0.7, pol: 1.36, dist: 9, x: 0, y: 0.6, z: 0, fov: 28, shift: 0 };
+    this.now = { az: 0.7, pol: 1.36, dist: 9, x: 0, y: 0.6, z: 0, fov: 28, shift: 0, slide: 0 };
     this.vel = Object.fromEntries(KEYS.map((key) => [key, 0]));
     this.goal = { ...this.now };
     this.zoom = 1;
@@ -34,10 +34,10 @@ export class Rig {
 
   // 화면에서 글자가 차지하지 않는 영역에 차가 꽉 차도록 거리를 구한다.
   fitDistance(az, pol, fov) {
-    const { width, height, top, bottom } = this.frame;
+    const { width, height, top, bottom, side = 0 } = this.frame;
     const half = Math.tan((fov * Math.PI) / 360);
     const free = Math.max(0.3, (height - top - bottom) / height);
-    const limitX = half * (width / height) * 0.96;
+    const limitX = half * ((width - side * 2) / height) * 0.96;
     const limitY = half * free * 0.92;
     const sinA = Math.sin(az), cosA = Math.cos(az), sinP = Math.sin(pol), cosP = Math.cos(pol);
     const [wide, high, long] = this.size;
@@ -73,6 +73,7 @@ export class Rig {
   }
 
   snap() {
+    this.spinSpeed = 0;
     this.resolve();
     for (const key of KEYS) {
       this.now[key] = this.goal[key];
@@ -90,9 +91,10 @@ export class Rig {
     if (view.look) {
       this.goal.fov *= this.zoom;
       this.goal.dist = 0.02;
-      this.goal.shift = 0;
+      this.goal.shift = this.goal.slide = 0;
     } else {
       this.goal.shift = (frame.bottom - frame.top) / 2 / frame.height;
+      this.goal.slide = (frame.slide ?? 0) / frame.width;
       this.goal.dist = view.dist
         ? view.dist * this.zoom * Math.max(1, 0.8 / (frame.width / frame.height))
         : this.fitDistance(this.now.az, this.now.pol, this.goal.fov) * this.zoom;

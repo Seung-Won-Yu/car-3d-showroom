@@ -29,6 +29,7 @@ export class Replay extends Drive {
     this.look = LOOKS.includes(look) ? look : "tv";
     this.slow = false;
     this.playing = true;
+    this.held = false;
     this.running = true;
     this.shot = null;
     this.seek(0);
@@ -64,6 +65,26 @@ export class Replay extends Drive {
     this.course.resetCones();
     this.course.lift(0);
     this.course.lift(1);
+    this.stage.wake();
+  }
+
+  // 멈춘 순간을 share초만큼 앞뒤로 옮긴다. 사진의 셔터가 열려 있는 동안을 그릴 때 쓴다
+  nudge(shift) {
+    const { body, course, car, lap, stage } = this;
+    const at = along(lap.path, clamp(this.time + shift, 0, this.end));
+    const on = course.route.find(at.x, at.z, this.on.index);
+    car.root.position.set(at.x, 0, at.z);
+    course.settle(car.root, at.heading, on);
+    car.turnWheels(body.rolled + body.ahead * shift);
+    stage.rig.move({ x: at.x, y: on.y, z: at.z, heading: at.heading }, stage.rig.clear);
+    stage.rig.apply();
+  }
+
+  // 사진을 찍는 동안에는 차 둘레를 도는 카메라에 맡긴다
+  hold(on) {
+    this.held = on;
+    this.jumped = true;
+    if (on) this.play(false);
     this.stage.wake();
   }
 
@@ -126,13 +147,21 @@ export class Replay extends Drive {
       this.onEvent("end");
     }
     this.onEvent("frame");
-    return this.playing || jumped || (dt > 0 && floor);
+    return this.playing || jumped || this.turning || (dt > 0 && floor);
   }
 
   // ---- 카메라
 
   film(real, dt, jumped) {
     const { stage, time } = this;
+    if (this.held) {
+      this.setInside(false);
+      this.hear(null, 0);
+      this.shot = null;
+      this.turning = stage.rig.step(real);
+      return;
+    }
+    this.turning = false;
     let shot = { kind: this.look };
     if (this.look === "tv") shot = this.shots.find(({ to }) => time < to) ?? this.shots.at(-1);
     const cut = jumped || shot.kind !== this.shot?.kind || shot.from !== this.shot?.from;

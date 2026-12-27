@@ -3,6 +3,7 @@ import { Board, exact } from "./board.js";
 import { cars } from "./cars.js";
 import { Cockpit } from "./cockpit.js";
 import { nextFrame } from "./motion.js";
+import { Photo } from "./photo.js";
 import { Player } from "./player.js";
 import { bindPointer } from "./pointer.js";
 import { Records } from "./records.js";
@@ -33,6 +34,7 @@ let stage;
 let cockpit;
 let board;
 let player;
+let photo;
 let finished = null; // 방금 마친 한 바퀴
 let spots;
 let invite = null; // 링크로 받은 기록: { spec, text }
@@ -44,7 +46,7 @@ let turn = 0; // 화면을 바꿀 때마다 1씩 늘린다. 기다리는 사이 
 
 const ready = () => stage.car?.spec === spec;
 
-// ---- 화면: show 전시, board 순위, drive 시승, result 한 바퀴를 마친 뒤, replay 다시 보기
+// ---- 화면: show 전시, board 순위, drive 시승, result 한 바퀴를 마친 뒤, replay 다시 보기, photo 사진
 
 const mode = () => app.dataset.mode;
 
@@ -142,6 +144,7 @@ function setDark(on) {
   stage.setDark(on);
   app.dataset.dark = String(on);
   press($("#dark"), on);
+  press($("#photo-dark"), on);
   tint();
 }
 
@@ -177,8 +180,12 @@ function describe() {
 
 function measure() {
   const top = $(".top").getBoundingClientRect().bottom;
-  const panel = $({ board: "#board", result: "#board", replay: "#replay" }[mode()] ?? ".panel").getBoundingClientRect();
-  stage.resize({ width: app.clientWidth, height: app.clientHeight, top, bottom: app.clientHeight - panel.top });
+  const panel = $({ board: "#board", result: "#board", replay: "#replay", photo: ".photo" }[mode()] ?? ".panel").getBoundingClientRect();
+  const { clientWidth: width, clientHeight: height } = app;
+  const frame = { width, height, top, bottom: height - panel.top, panel: panel.right };
+  // 순위가 왼쪽에 기둥처럼 서면 차는 남은 오른쪽 가운데에 온다
+  if (panel.width < width * 0.6) Object.assign(frame, { bottom: 24, side: panel.width / 2, slide: -panel.width / 2 });
+  stage.resize(mode() === "photo" ? photo.fit({ ...frame, bottom: height - panel.top }, width < 1000 ? 16 : 24) : frame);
 }
 
 function applyView(options) {
@@ -335,6 +342,7 @@ function endCloseUp() {
 // ---- 차를 직접 누르기: 특징은 가까이 보여 주고, 문은 열고, 바퀴는 다가가고, 전조등은 켠다
 
 function tap(x, y) {
+  if (mode() === "photo") return photo.focus(x, y);
   if (mode() !== "show") return;
   const spot = view === "exterior" && spots.at(x, y);
   if (spot) return showSpot(spot);
@@ -476,6 +484,79 @@ function closeReplay() {
   });
 }
 
+// ---- 사진. 전시, 완주, 다시 보기에서 들어오고, 닫으면 그 화면으로 돌아간다
+
+async function openPhoto() {
+  if (!ready() || app.dataset.ready !== "true") return;
+  const from = mode();
+  const waiting = "길을 불러오는 중이에요";
+  const mine = ++turn;
+  if (from === "show") {
+    endCloseUp();
+    const late = setTimeout(() => mine === turn && say(waiting), 200);
+    try {
+      await stage.site.load(spec);
+    } catch (error) {
+      console.error(error);
+      if (mine === turn) say("길을 불러오지 못했어요. 다시 눌러 주세요.");
+      return;
+    } finally {
+      clearTimeout(late);
+    }
+    if (mine !== turn) return;
+    say(line());
+  }
+  // 지금 보던 쪽에서 그대로 시작한다
+  const { camera, rig } = stage;
+  const inside = stage.inside;
+  if (from === "replay") player.toggle(false);
+  cut(() => {
+    if (from === "replay") player.replay.hold(true);
+    const { course } = stage.site;
+    const { body, on } = from === "replay" ? player.replay : cockpit.drive;
+    const home = from === "show" ? { x: 0, y: 0, z: 0, heading: 0 } : { x: body.x, y: on.y, z: body.z, heading: body.heading };
+    const [dx, dy, dz] = [camera.position.x - home.x, camera.position.y - home.y - 0.55, camera.position.z - home.z];
+    photo.from = from;
+    stage.setCabin(false);
+    app.dataset.view = "exterior";
+    app.dataset.mode = "photo";
+    measure();
+    photo.open({
+      name: spec.name,
+      file: `${spec.id}-${new Date().toISOString().slice(0, 10)}`,
+      credit: spec.credit.author,
+      home,
+      clear: (look) => course.clear(look, 125),
+      nudge: from === "replay" ? (shift) => player.replay.nudge(shift) : null,
+      from: inside ? { az: PODIUM.az, pol: PODIUM.pol } : { az: Math.atan2(dx, dz) - home.heading, pol: Math.acos(dy / Math.hypot(dx, dy, dz)) },
+    });
+    measure();
+    rig.snap();
+    $("#shutter").focus({ preventScroll: true });
+  });
+}
+
+function closePhoto() {
+  if (mode() !== "photo") return;
+  cut(() => {
+    const { from } = photo;
+    photo.close();
+    if (from === "replay") {
+      player.replay.hold(false);
+      enter("replay");
+    } else if (from === "result") {
+      enter("result");
+      stage.rig.setView(PODIUM, { snap: true });
+    } else {
+      stage.rig.move(null);
+      enter("show");
+      applyView({ snap: true });
+    }
+    stage.wake();
+    $({ replay: "#replay-photo", result: "#result-photo" }[from] ?? "#photo").focus({ preventScroll: true });
+  });
+}
+
 // ---- 순위
 
 function openBoard() {
@@ -520,10 +601,13 @@ function start() {
   cockpit = new Cockpit(stage, calm, records, { onLeave: leaveDrive, onSeat: takeSeat, onAgain: driveAgain, onLap: showResult });
   board = new Board(records, calm, { paintOf: () => stage.car.paintId, onPick: (key) => cockpit.picks.set(spec.id, key) });
   player = new Player(stage, calm, cockpit, { onClose: closeReplay });
+  photo = new Photo(stage, calm);
+  photo.onShape = measure;
   const wanted = readAddress();
   view = wanted.view;
   spots = new Spots($("#spots"), stage, showSpot);
   stage.onDraw = () => {
+    if (photo.on) photo.paint();
     const covered = String(stage.site.covered);
     if (app.dataset.covered !== covered) app.dataset.covered = covered;
     if (mode() === "show" && view === "exterior") spots.place();
@@ -549,6 +633,7 @@ function start() {
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (mode() === "board") closeBoard();
+    else if (mode() === "photo") photo.printed ? photo.retake() : closePhoto();
     else if (closeUp) pickView("exterior");
   });
   $("#ranks").addEventListener("click", openBoard);
@@ -556,6 +641,9 @@ function start() {
   $("#result-leave").addEventListener("click", leaveDrive);
   $("#watch").addEventListener("click", openReplay);
   $("#replay-close").addEventListener("click", closeReplay);
+  for (const id of ["#photo", "#result-photo", "#replay-photo"]) $(id).addEventListener("click", openPhoto);
+  $("#photo-close").addEventListener("click", closePhoto);
+  $("#photo-dark").addEventListener("click", () => setDark(!stage.dark));
   $("#race").addEventListener("click", () => (mode() === "result" ? driveAgain() : startDrive()));
   doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));
   $("#drive").addEventListener("click", startDrive);
@@ -563,7 +651,7 @@ function start() {
   for (const type of ["pointerenter", "focus"]) $("#drive").addEventListener(type, () => ready() && !cockpit.on && prepareDrive());
   new ResizeObserver(() => stage.car && measure()).observe(app);
   window.addEventListener("hashchange", () => {
-    if (cockpit.on || player.on) return;
+    if (cockpit.on || player.on || photo.on) return;
     const next = readAddress();
     if (mode() === "board") enter("show");
     view = next.view;

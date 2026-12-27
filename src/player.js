@@ -26,7 +26,7 @@ export class Player {
     // 마우스로 누른 단추에 초점이 남으면 스페이스가 그 단추를 또 누른다
     $("#replay").addEventListener("click", (event) => event.detail && setTimeout(() => this.on && $("#stage").focus({ preventScroll: true })));
     window.addEventListener("keydown", (event) => {
-      if (!this.on || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!this.on || this.replay.held || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "Escape") return this.onClose();
       if (event.target.closest?.("button, input:not(#replay-at)")) return;
       const step = { ArrowLeft: -2, ArrowRight: 2 }[event.key];

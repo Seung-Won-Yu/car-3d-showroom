@@ -97,14 +97,14 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 .spot:focus-visible::before { outline: 2px solid var(--ink); outline-offset: 9px; }
 
 /* ---- 글자와 버튼은 모두 같은 왼쪽·오른쪽 선에 선다 */
-.top, .panel, .pad, .board, .replay {
+.top, .panel, .pad, .board, .replay, .photo {
   position: relative;
   z-index: 1;
   padding-left: max(var(--edge), env(safe-area-inset-left));
   padding-right: max(var(--edge), env(safe-area-inset-right));
   pointer-events: none;
 }
-:is(.top, .panel, .board, .replay) :is(a, button, label, input), .rows { pointer-events: auto; }
+:is(.top, .panel, .board, .replay, .photo) :is(a, button, label, input), .rows { pointer-events: auto; }
 
 /* 나무와 비탈이 글자 뒤로 지나가므로 안개를 깐다. 어두운 도심은 간판과 창이 환하고 실내는 밝고 어두운 곳이 섞여 있어서 짙은 색을 깐다 */
 .top {
@@ -138,7 +138,7 @@ h1 { grid-area: title; font-size: 1rem; font-weight: 600; }
 h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
 
 /* 아래쪽은 늘 어두운 길바닥이라 흰 글자를 쓴다 */
-:is(.panel, .board, .replay) {
+:is(.panel, .board, .replay, .photo) {
   --ink: #f5f6f6;
   --muted: #c3c8ca;
   --paper: #111315;
@@ -152,7 +152,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 }
 
 /* 길에 그어진 흰 선이나 확대한 차가 글자 뒤로 와도 읽히게 그늘을 깐다 */
-:is(.panel, .board, .replay)::before {
+:is(.panel, .board, .replay, .photo)::before {
   content: "";
   --rise: 96px; /* 그늘이 이름 위로 번지는 높이 */
   position: absolute;
@@ -297,7 +297,8 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 #app[data-mode="board"] [data-in]:not([data-in~="board"]),
 #app[data-mode="drive"] [data-in]:not([data-in~="drive"]),
 #app[data-mode="result"] [data-in]:not([data-in~="result"]),
-#app[data-mode="replay"] [data-in]:not([data-in~="replay"]) { display: none; }
+#app[data-mode="replay"] [data-in]:not([data-in~="replay"]),
+#app[data-mode="photo"] [data-in]:not([data-in~="photo"]) { display: none; }
 #app:not([data-mode="show"]) .panel { opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s 160ms; }
 #app[data-mode="drive"] #stage { cursor: default; }
 
@@ -340,7 +341,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .ghost-tag[data-on="true"] { opacity: 1; }
 
 /* ---- 순위: 전시 화면과, 한 바퀴를 마친 화면에서 같이 쓴다 */
-:is(.board, .replay) { position: absolute; inset: auto 0 0; outline: none; }
+:is(.board, .replay, .photo) { position: absolute; inset: auto 0 0; outline: none; }
 .board h2 { font-size: 1.125rem; }
 .rows { position: relative; display: grid; margin-top: 6px; max-height: min(208px, 34vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .rows::-webkit-scrollbar { display: none; }
@@ -368,6 +369,27 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .slide::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--ink); }
 .slide:focus-visible { outline: 2px solid var(--ink); outline-offset: -8px; border-radius: 8px; }
 
+/* ---- 사진 */
+.finder, .print { position: absolute; margin: 0; pointer-events: none; }
+.finder { box-shadow: 0 0 0 100vmax rgb(8 10 12 / 0.55); overflow: visible; clip-path: inset(-100vmax); outline: 1px solid rgb(255 255 255 / 0.85); }
+#app[data-mode="photo"] { --ink: #f5f6f6; --muted: #c3c8ca; overflow: hidden; }
+#app[data-mode="photo"] .top::before, .photo::before { display: none; }
+.finder::after { content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 3px; background: #fff; transform: scaleX(var(--done, 0)); transform-origin: left; opacity: 0; }
+.finder[data-busy="true"]::after { opacity: 1; }
+.finder[data-busy="true"] { background: rgb(8 10 12 / 0.4); }
+#focus { position: absolute; width: 52px; height: 52px; margin: -26px; border: 1.5px solid #fff; border-radius: 4px; opacity: 0; }
+.print { pointer-events: auto; z-index: 1; background: #000; animation: develop 420ms var(--out); }
+.print img { display: block; width: 100%; height: 100%; }
+@keyframes develop { from { opacity: 0; transform: scale(1.015); } }
+.photo .hint { min-height: 24px; }
+.photo .hint:empty { display: none; }
+.dial { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) 3.6em; align-items: center; font-size: 0.9375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dial .slide { height: 38px; }
+.dial output { text-align: right; color: var(--ink); }
+.shutter { flex: none; width: 60px; height: 60px; margin: 4px 0; padding: 0; border: 3px solid #fff; border-radius: 50%; background: radial-gradient(circle, #fff 21px, transparent 22px); cursor: pointer; pointer-events: auto; transition: transform 140ms var(--out), opacity 160ms ease; }
+.shutter:active { transform: scale(0.92); }
+.shutter:disabled { opacity: 0.4; }
+
 /* ---- 초점과 마우스 */
 :is(.tab, .go, .quiet, .whole, .retry):focus-visible, :is(.tab, .slot, .swatch, .row):has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 :is(.tab, .slot, .quiet, .whole, .retry):focus-visible, :is(.tab, .slot):has(input:focus-visible) { border-radius: 3px; }
@@ -386,7 +408,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 @media (min-width: 600px) {
   :root { --edge: 40px; }
   .top { padding-top: 20px; }
-  :is(.panel, .board, .replay) { padding-bottom: 20px; }
+  :is(.panel, .board, .replay, .photo) { padding-bottom: 20px; }
   .tabs, .corner { gap: 28px; }
   .tab::before { inset: 0 min(-14px, calc((100% - var(--hit)) / 2)); }
   .garage { gap: 22px; }
@@ -403,9 +425,11 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
   .tools { align-self: end; gap: 44px; }
   .garage { margin-right: 0; padding-right: 0; }
   .clock, .speed { font-size: 3rem; }
-  .board { right: auto; width: calc(400px + var(--edge) * 2); }
-  .board::before { right: -280px; mask-image: linear-gradient(90deg, #000 40%, transparent); }
+  .board, .photo { right: auto; width: calc(400px + var(--edge) * 2); }
   .rows { max-height: 248px; }
+}
+@media (min-width: 1000px), (max-height: 480px) {
+  .board::before { right: -160px; mask-image: linear-gradient(90deg, #000 40%, transparent); }
 }
 
 /* 낮고 넓은 화면(가로로 든 휴대폰): 두 줄로 줄이고 옆모습은 뺀다 */
@@ -428,6 +452,11 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
   .map { height: 76px; margin-top: 0; }
   .pedals { grid-template-columns: repeat(3, var(--pedal)); }
   .hand { grid-column: auto; }
+  .board, .photo { right: auto; width: calc(300px + var(--edge) * 2); padding-bottom: 6px; }
+  .board::before { --rise: 24px; }
+  .rows { max-height: 122px; margin-top: 0; }
+  .sender label { margin-top: 0; }
+  .shutter { width: 52px; height: 52px; background: radial-gradient(circle, #fff 17px, transparent 18px); }
   #app[data-near="true"] .panel::before { inset-block-start: -64px; background: linear-gradient(transparent, var(--shade) 64px); }
   #app[data-near="true"] #car-line { white-space: normal; text-wrap: pretty; }
 }
