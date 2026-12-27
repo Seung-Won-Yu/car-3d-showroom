@@ -348,6 +348,10 @@ export class Drive {
 
   // ---- 카메라
 
+  get frame() {
+    return this.stage.rig.frame;
+  }
+
   // 운전석과 바깥 시점을 오갈 때 카메라를 차 바로 뒤에서 시작한다.
   sitIn(cockpit) {
     this.cockpit = cockpit;
@@ -359,7 +363,7 @@ export class Drive {
 
   follow(dt) {
     const { body, now } = this;
-    const { width, height } = this.stage.rig.frame;
+    const { width, height } = this.frame;
     const tall = width < height;
     const pace = this.calm.matches ? 0 : smooth(this.speed, 3, 26);
     // 미끄러질 때는 차 머리가 아니라 실제로 가는 쪽을 조금 더 본다.
@@ -386,8 +390,8 @@ export class Drive {
     this.from.z *= 1 - pull;
     now.x = body.x + this.from.x - Math.sin(this.lookAz) * this.lead;
     now.z = body.z + this.from.z - Math.cos(this.lookAz) * this.lead;
-    const { camera, rig } = this.stage;
-    aim(camera, { ...now, y: now.y + this.on.y + this.climb * this.lead }, rig.frame);
+    const { camera } = this.stage;
+    aim(camera, { ...now, y: now.y + this.on.y + this.climb * this.lead }, this.frame);
     this.tremble(camera, 0.16);
     return alive;
   }
@@ -413,9 +417,9 @@ export class Drive {
   }
 
   sit(dt) {
-    const { camera, rig } = this.stage;
+    const { camera } = this.stage;
     const { car, body } = this;
-    const { width, height } = rig.frame;
+    const { width, height } = this.frame;
     const tall = width < height;
     const [x, y, z] = car.spec.views.interior.target;
     car.root.updateMatrixWorld(true);

@@ -1,4 +1,5 @@
 // 사진 화면: 차 둘레를 돌며 구도를 잡고, 렌즈와 흐림을 고르고, 찍어서 저장한다.
+import { FONT } from "./finder.js";
 import { Lens } from "./lens.js";
 import { clamp } from "./motion.js";
 
@@ -7,16 +8,15 @@ const MM = [24, 135]; // 렌즈의 초점거리. 36mm 필름 기준
 const VIEW = { target: [0, 0.55, 0], zoom: [0.4, 1.8], polRange: [0.5, 1.57], fov: 40, spin: false };
 const OPEN = 0.13; // 흐림을 끝까지 올렸을 때 렌즈의 반지름(m)
 const SHUTTER = 0.2; // 속도감을 끝까지 올렸을 때 셔터가 열려 있는 시간(초)
-const FONT = 'Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
 
 export class Photo {
-  constructor(stage, calm) {
-    Object.assign(this, { stage, calm });
+  constructor(stage, calm, finder) {
+    Object.assign(this, { stage, calm, finder });
     this.lens = new Lens(stage);
     this.on = false;
     this.values = { mm: 50, blur: 0.42, rush: 0.45 };
     this.shape = [4, 5];
-    this.els = { finder: $("#finder"), print: $("#print"), shot: $("#print img"), aim: $("#photo-aim"), kept: $("#photo-kept"), dot: $("#focus"), shutter: $("#shutter"), save: $("#photo-save"), send: $("#photo-send"), rush: $("#photo-rush").parentElement, note: $("#photo-note") };
+    this.els = { dot: $("#focus"), shutter: $("#shutter"), rush: $("#photo-rush").parentElement };
     for (const key of ["mm", "blur", "rush"]) {
       const slide = $(`#photo-${key}`);
       slide.addEventListener("input", () => {
@@ -33,9 +33,6 @@ export class Photo {
       this.zoom();
     });
     this.els.shutter.addEventListener("click", () => this.shoot());
-    this.els.save.addEventListener("click", () => this.save());
-    this.els.send.addEventListener("click", () => navigator.share({ files: [this.printed] }).catch((error) => error.name !== "AbortError" && this.save()));
-    $("#photo-again").addEventListener("click", () => this.retake());
   }
 
   // subject: { name, credit, home, clear, nudge, from } nudge는 달리는 중에만
@@ -46,6 +43,7 @@ export class Photo {
     const { lens, stage } = this;
     lens.nudge = null;
     stage.lens = this;
+    this.finder.onAgain = () => this.retake();
     this.els.rush.hidden = !subject.nudge;
     stage.rig.move(subject.home, subject.clear);
     stage.rig.setView({ ...VIEW, az: subject.from.az, pol: clamp(subject.from.pol, 0.9, 1.53) }, { snap: true });
@@ -63,20 +61,12 @@ export class Photo {
     this.lens.dispose();
   }
 
-  // 찍을 네모. area는 글자가 가리지 않는 곳
-  fit({ width, height, top, bottom, panel }, gap) {
-    const [w, h] = this.shape;
-    // 넓은 화면에서는 고르는 판의 위와 옆 가운데 더 크게 잡히는 쪽에 둔다
-    const places = [{ left: gap, wide: width - gap * 2, high: height - top - bottom - gap }, { left: panel + gap, wide: width - panel - gap * 2, high: height - top - gap }];
-    for (const place of places) place.scale = Math.min(place.wide / w, place.high / h);
-    const { left, wide, high, scale } = places[0].scale > places[1].scale ? places[0] : places[1];
-    const crop = { width: Math.round(w * scale), height: Math.round(h * scale) };
-    crop.x = Math.round(left + (wide - crop.width) / 2);
-    crop.y = Math.round(top + (high - crop.height) / 2);
-    this.crop = crop;
-    for (const el of [this.els.finder, this.els.print]) Object.assign(el.style, { left: `${crop.x}px`, top: `${crop.y}px`, width: `${crop.width}px`, height: `${crop.height}px` });
+  // 찍을 네모를 놓고, 차가 그 안에 들어오게 하는 화면 크기를 돌려준다
+  fit(area, gap) {
+    const frame = this.finder.fit(area, this.shape, gap);
+    this.crop = this.finder.crop;
     this.zoom();
-    return { width, height, top: crop.y, bottom: height - crop.y - crop.height, side: (width - crop.width) / 2, slide: (width - crop.width) / 2 - crop.x };
+    return frame;
   }
 
   // 초점거리를 화면 전체의 화각으로 바꾼다
@@ -106,7 +96,7 @@ export class Photo {
   }
 
   focus(x, y) {
-    if (this.printed || this.busy) return;
+    if (this.finder.file || this.busy) return;
     const { crop, lens, els } = this;
     const at = [(x - crop.x) / crop.width, (y - crop.y) / crop.height];
     if (at.some((share) => share < 0 || share > 1)) return;
@@ -156,7 +146,7 @@ export class Photo {
 
   // stage가 매 프레임 그리기 전에 묻는다. 겹치는 중이라 화면을 그대로 두면 되면 true
   draw(moving, interval) {
-    if (this.printed) return true;
+    if (this.finder.file) return true;
     const { lens } = this;
     if (moving && !this.busy) {
       this.fresh = true;
@@ -175,7 +165,7 @@ export class Photo {
     this.pace = clamp(this.pace * (interval > 40 ? 0.6 : interval < 24 ? 1.3 : 1), 1, 12);
     lens.expose(Math.floor(this.pace));
     if (this.busy) {
-      this.els.finder.style.setProperty("--done", lens.count / lens.total);
+      this.finder.progress(lens.count / lens.total);
       if (lens.done) this.busy();
       return true;
     }
@@ -183,13 +173,13 @@ export class Photo {
   }
 
   get waiting() {
-    return !this.printed && (this.fresh || !this.lens.done);
+    return !this.finder.file && (this.fresh || !this.lens.done);
   }
 
   // 새로 그린 화면 위, 찍을 네모 안에만 지금까지 겹친 그림을 얹는다
   paint() {
     const { lens, crop, stage } = this;
-    if (this.printed || this.busy || this.fresh || lens.count < this.next) return;
+    if (this.finder.file || this.busy || this.fresh || lens.count < this.next) return;
     this.next = Math.min(lens.total, lens.count * 2);
     if (lens.done) this.next = Infinity;
     const { renderer, rig } = stage;
@@ -199,15 +189,14 @@ export class Photo {
   }
 
   async shoot() {
-    if (this.busy || this.printed) return;
-    const { lens, stage, els } = this;
+    if (this.busy || this.finder.file) return;
+    const { lens, stage, els, finder } = this;
     const [w, h] = this.shape;
     const phone = window.matchMedia("(pointer: coarse)").matches;
     const area = phone ? 3.3e6 : 5.8e6;
     const unit = Math.sqrt(area / (w * h));
     const [width, height] = [Math.round((unit * w) / 2) * 2, Math.round((unit * h) / 2) * 2];
-    els.finder.dataset.busy = "true";
-    els.finder.style.setProperty("--done", 0);
+    finder.progress(0);
     els.shutter.disabled = true;
     try {
       const exposed = new Promise((resolve) => (this.busy = resolve));
@@ -224,20 +213,13 @@ export class Photo {
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.93));
       canvas.width = canvas.height = 0;
       if (!this.on) return;
-      this.printed = new File([blob], `${this.subject.file}.jpg`, { type: "image/jpeg" });
-      els.shot.src = URL.createObjectURL(this.printed);
-      await els.shot.decode();
-      els.send.hidden = !this.shares;
-      els.print.hidden = els.kept.hidden = false;
-      els.aim.hidden = true;
-      els.save.focus({ preventScroll: true });
+      await finder.show(blob, `${this.subject.file}.jpg`);
     } catch (error) {
       console.error(error);
-      els.note.textContent = "사진을 만들지 못했어요. 다시 찍어 주세요.";
-      this.printed = null;
+      finder.say("사진을 만들지 못했어요. 다시 찍어 주세요.");
     } finally {
       this.busy = null;
-      delete els.finder.dataset.busy;
+      finder.progress(null);
       els.shutter.disabled = false;
       lens.dispose();
       this.again();
@@ -264,23 +246,8 @@ export class Photo {
     pen.fillText(`3D 모델 ${this.subject.credit}, CC BY 4.0`, width - unit * 3.6, height - unit * 3.8);
   }
 
-  get shares() {
-    return Boolean(navigator.canShare?.({ files: [this.printed] }));
-  }
-
-  save() {
-    Object.assign(document.createElement("a"), { href: this.els.shot.src, download: this.printed.name }).click();
-    this.els.note.textContent = "사진을 저장했어요.";
-  }
-
   retake() {
-    const { els } = this;
-    if (this.printed) URL.revokeObjectURL(els.shot.src);
-    this.printed = null;
-    els.shot.removeAttribute("src");
-    els.print.hidden = els.kept.hidden = true;
-    els.aim.hidden = false;
-    els.note.textContent = "";
+    this.finder.hide();
     this.again();
   }
 }

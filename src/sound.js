@@ -93,7 +93,16 @@ const MOTORS = {
 
 export class Sound {
   // onReady: 소리가 막 켜졌을 때 부른다. 서 있으면 다음 그리기가 없어서 한 번 더 맞춰 줘야 한다.
-  constructor(onReady) {
+  // tape: 영상에 넣을 소리를 따로 구울 때 { context, voice, seconds }
+  constructor(onReady, tape) {
+    if (tape) {
+      this.on = this.taping = true;
+      this.build(tape.context);
+      this.tune(tape.voice);
+      this.master.gain.value = 0.8;
+      this.master.gain.setTargetAtTime(0, Math.max(0, tape.seconds - 0.4), 0.1);
+      return;
+    }
     this.onReady = onReady;
     this.on = stored();
     this.playing = false;
@@ -236,9 +245,8 @@ export class Sound {
   }
 
   // 매 프레임 달리는 모습에 맞춘다. ear는 다시 볼 때 카메라에서 들리는 크기와 높이
-  follow({ rpm, redline, load, speed, slide, off, seated, ear = NEAR }) {
-    if (!this.engine || this.context?.state !== "running" || !this.on) return;
-    const { currentTime } = this.context;
+  follow({ rpm, redline, load, speed, slide, off, seated, ear = NEAR }, currentTime = this.context?.currentTime) {
+    if (!this.engine || (this.context.state !== "running" && !this.taping) || !this.on) return;
     const set = (param, value) => param.setTargetAtTime(value, currentTime, LAG);
     set(this.space.gain, ear.level);
     this.engine.play({ rpm: rpm * ear.pitch, redline, load, speed: speed * ear.pitch }, set);

@@ -45,8 +45,12 @@
           <button id="result-leave" class="tab" type="button">나가기</button>
         </div>
         <div class="corner" data-in="replay">
+          <button id="replay-film" class="tab" type="button">영상</button>
           <button id="replay-photo" class="tab" type="button">사진</button>
           <button id="replay-close" class="tab" type="button">닫기</button>
+        </div>
+        <div class="corner" data-in="film">
+          <button id="film-close" class="tab" type="button">닫기</button>
         </div>
         <div class="corner" data-in="photo">
           <button id="photo-dark" class="tab" type="button" aria-pressed="false">밤</button>
@@ -122,30 +126,48 @@
         </div>
       </section>
 
-      <div id="finder" class="finder" data-in="photo" aria-hidden="true"><i id="focus"></i></div>
-      <figure id="print" class="print" data-in="photo" hidden><img alt="방금 찍은 사진" /></figure>
-      <section class="photo" data-in="photo" aria-label="사진 찍기">
-        <div id="photo-aim">
-          <label class="dial"><span>렌즈</span><input id="photo-mm" class="slide" type="range" min="0" max="1000" /><output></output></label>
-          <label class="dial"><span>흐림</span><input id="photo-blur" class="slide" type="range" min="0" max="1000" /><output></output></label>
-          <label class="dial"><span>속도감</span><input id="photo-rush" class="slide" type="range" min="0" max="1000" /><output></output></label>
-          <div class="tools">
-            <fieldset id="photo-shape" class="tabs">
-              <legend>사진 모양</legend>
-              <label class="tab"><input type="radio" name="shape" value="4:5" checked /><span>4:5</span></label>
-              <label class="tab"><input type="radio" name="shape" value="1:1" /><span>1:1</span></label>
-              <label class="tab"><input type="radio" name="shape" value="16:9" /><span>16:9</span></label>
-              <label class="tab"><input type="radio" name="shape" value="9:16" /><span>9:16</span></label>
-            </fieldset>
-            <button id="shutter" class="shutter" type="button" aria-label="찍기"></button>
+      <div id="finder" class="finder" data-in="photo film" aria-hidden="true"><i id="focus"></i></div>
+      <figure id="print" class="print" data-in="photo film" hidden><img alt="방금 찍은 사진" hidden /><video controls loop playsinline hidden></video></figure>
+      <section class="photo" data-in="photo film" aria-label="사진과 영상">
+        <div id="aims">
+          <div data-in="photo">
+            <label class="dial"><span>렌즈</span><input id="photo-mm" class="slide" type="range" min="0" max="1000" /><output></output></label>
+            <label class="dial"><span>흐림</span><input id="photo-blur" class="slide" type="range" min="0" max="1000" /><output></output></label>
+            <label class="dial"><span>속도감</span><input id="photo-rush" class="slide" type="range" min="0" max="1000" /><output></output></label>
+            <div class="tools">
+              <fieldset id="photo-shape" class="tabs">
+                <legend>사진 모양</legend>
+                <label class="tab"><input type="radio" name="shape" value="4:5" checked /><span>4:5</span></label>
+                <label class="tab"><input type="radio" name="shape" value="1:1" /><span>1:1</span></label>
+                <label class="tab"><input type="radio" name="shape" value="16:9" /><span>16:9</span></label>
+                <label class="tab"><input type="radio" name="shape" value="9:16" /><span>9:16</span></label>
+              </fieldset>
+              <button id="shutter" class="shutter" type="button" aria-label="찍기"></button>
+            </div>
+          </div>
+          <div data-in="film">
+            <div class="tools">
+              <fieldset id="film-shape" class="tabs">
+                <legend>영상 모양</legend>
+                <label class="tab"><input type="radio" name="film-shape" value="9:16" checked /><span>9:16</span></label>
+                <label class="tab"><input type="radio" name="film-shape" value="1:1" /><span>1:1</span></label>
+                <label class="tab"><input type="radio" name="film-shape" value="16:9" /><span>16:9</span></label>
+              </fieldset>
+              <fieldset id="film-long" class="tabs">
+                <legend>길이</legend>
+                <label class="tab"><input type="radio" name="film-long" value="short" checked /><span>짧게</span></label>
+                <label class="tab"><input type="radio" name="film-long" value="full" /><span>한 바퀴</span></label>
+              </fieldset>
+            </div>
+            <div class="actions"><button id="film-go" class="go" type="button">만들기</button></div>
           </div>
         </div>
-        <div id="photo-kept" class="actions" hidden>
-          <button id="photo-save" class="go" type="button">저장하기</button>
-          <button id="photo-send" class="tab" type="button">보내기</button>
-          <button id="photo-again" class="tab" type="button">다시 찍기</button>
+        <div id="kept" class="actions" hidden>
+          <button id="kept-save" class="go" type="button">저장하기</button>
+          <button id="kept-send" class="tab" type="button">보내기</button>
+          <button id="kept-again" class="tab" type="button">다시 찍기</button>
         </div>
-        <p id="photo-note" class="hint" role="status"></p>
+        <p id="kept-note" class="hint" role="status"></p>
       </section>
     </main>
     <script type="module" src="/src/main.js"></script>

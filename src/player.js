@@ -26,7 +26,7 @@ export class Player {
     // 마우스로 누른 단추에 초점이 남으면 스페이스가 그 단추를 또 누른다
     $("#replay").addEventListener("click", (event) => event.detail && setTimeout(() => this.on && $("#stage").focus({ preventScroll: true })));
     window.addEventListener("keydown", (event) => {
-      if (!this.on || this.replay.held || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!this.on || this.replay.held || this.replay.window || this.stage.filming || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "Escape") return this.onClose();
       if (event.target.closest?.("button, input:not(#replay-at)")) return;
       const step = { ArrowLeft: -2, ArrowRight: 2 }[event.key];
@@ -69,12 +69,25 @@ export class Player {
 
   tick() {
     const { replay, els, at } = this;
-    const { engine } = replay;
+    if (this.stage.filming) return;
     put(els.clock, replay.total.toFixed(1));
     put(els.speed, String(Math.round(replay.speed * 3.6)));
     if (document.activeElement !== at || replay.playing) at.value = Math.round((replay.time / replay.end) * at.max);
     this.mark();
-    this.cockpit.sound.follow({ rpm: engine.rpm, redline: engine.redline, load: engine.load, speed: replay.speed, slide: replay.slide, off: replay.off, seated: this.stage.inside, ear: replay.ear });
+    this.cockpit.sound.follow(this.heard);
+  }
+
+  // 지금 들려야 하는 소리
+  get heard() {
+    const { engine, speed, slide, off, ear } = this.replay;
+    return { rpm: engine.rpm, redline: engine.redline, load: engine.load, speed, slide, off, seated: this.stage.inside, ear };
+  }
+
+  // 영상을 만드는 동안에는 소리를 내지 않는다
+  quiet(on) {
+    const { sound } = this.cockpit;
+    if (on) sound.stop();
+    else sound.start(this.stage.car.spec.engine.voice);
   }
 
   mark() {

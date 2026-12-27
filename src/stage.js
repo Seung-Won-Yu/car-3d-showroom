@@ -26,6 +26,7 @@ export class Stage {
     this.site = new Site(this, calm);
     this.camera = new PerspectiveCamera(28, 1, 0.05, 240);
     this.rig = new Rig(this.camera);
+    this.filming = false; // 영상을 만드는 동안에는 film.js가 그린다
     this.lens = null; // 사진 화면에서는 photo.js가 대신 그린다
     this.pilot = this.rig; // 카메라를 맡은 쪽. 시승할 때는 Drive가 넘겨받는다.
     this.images = new ImageBitmapLoader().setOptions({ premultiplyAlpha: "none", colorSpaceConversion: "none" });
@@ -222,7 +223,7 @@ export class Stage {
   }
 
   wake() {
-    if (this.running) return;
+    if (this.running || this.filming) return;
     this.running = true;
     this.last = 0;
     requestAnimationFrame(this.tick);
@@ -248,7 +249,7 @@ export class Stage {
   }
 
   tick(now) {
-    if (!this.rig.view || !this.car) {
+    if (!this.rig.view || !this.car || this.filming) {
       this.running = false;
       return;
     }

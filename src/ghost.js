@@ -150,4 +150,12 @@ export class Ghost {
     uniforms.level.value = level;
     uniforms.color.value.copy(DIM).lerp(LIT, lit);
   }
+
+  // 길가 카메라 바로 앞을 지나갈 때는 화면을 덮지 않게 옅어진다
+  clear({ x, z }) {
+    if (!this.at || !this.root.visible) return;
+    const { level } = this.layers[1].material.uniforms;
+    level.value *= smooth(Math.hypot(this.at.x - x, this.at.z - z), 5, 11);
+    this.root.visible = level.value > 0.01;
+  }
 }

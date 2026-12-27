@@ -2,6 +2,8 @@ import "./styles.css";
 import { Board, exact } from "./board.js";
 import { cars } from "./cars.js";
 import { Cockpit } from "./cockpit.js";
+import { Film, filmable } from "./film.js";
+import { Finder } from "./finder.js";
 import { nextFrame } from "./motion.js";
 import { Photo } from "./photo.js";
 import { Player } from "./player.js";
@@ -35,6 +37,7 @@ let cockpit;
 let board;
 let player;
 let photo;
+let film;
 let finished = null; // 방금 마친 한 바퀴
 let spots;
 let invite = null; // 링크로 받은 기록: { spec, text }
@@ -46,7 +49,7 @@ let turn = 0; // 화면을 바꿀 때마다 1씩 늘린다. 기다리는 사이 
 
 const ready = () => stage.car?.spec === spec;
 
-// ---- 화면: show 전시, board 순위, drive 시승, result 한 바퀴를 마친 뒤, replay 다시 보기, photo 사진
+// ---- 화면: show 전시, board 순위, drive 시승, result 한 바퀴를 마친 뒤, replay 다시 보기, photo 사진, film 영상
 
 const mode = () => app.dataset.mode;
 
@@ -180,12 +183,13 @@ function describe() {
 
 function measure() {
   const top = $(".top").getBoundingClientRect().bottom;
-  const panel = $({ board: "#board", result: "#board", replay: "#replay", photo: ".photo" }[mode()] ?? ".panel").getBoundingClientRect();
+  const panel = $({ board: "#board", result: "#board", replay: "#replay", photo: ".photo", film: ".photo" }[mode()] ?? ".panel").getBoundingClientRect();
   const { clientWidth: width, clientHeight: height } = app;
   const frame = { width, height, top, bottom: height - panel.top, panel: panel.right };
   // 순위가 왼쪽에 기둥처럼 서면 차는 남은 오른쪽 가운데에 온다
   if (panel.width < width * 0.6) Object.assign(frame, { bottom: 24, side: panel.width / 2, slide: -panel.width / 2 });
-  stage.resize(mode() === "photo" ? photo.fit({ ...frame, bottom: height - panel.top }, width < 1000 ? 16 : 24) : frame);
+  const maker = { photo, film }[mode()];
+  stage.resize(maker ? maker.fit({ ...frame, bottom: height - panel.top }, width < 1000 ? 16 : 24) : frame);
 }
 
 function applyView(options) {
@@ -522,9 +526,7 @@ async function openPhoto() {
     app.dataset.mode = "photo";
     measure();
     photo.open({
-      name: spec.name,
-      file: `${spec.id}-${new Date().toISOString().slice(0, 10)}`,
-      credit: spec.credit.author,
+      ...label(),
       home,
       clear: (look) => course.clear(look, 125),
       nudge: from === "replay" ? (shift) => player.replay.nudge(shift) : null,
@@ -555,6 +557,25 @@ function closePhoto() {
     stage.wake();
     $({ replay: "#replay-photo", result: "#result-photo" }[from] ?? "#photo").focus({ preventScroll: true });
   });
+}
+
+// ---- 영상. 다시 보기에서만 들어온다
+
+const label = () => ({ name: spec.name, credit: spec.credit.author, file: `${spec.id}-${new Date().toISOString().slice(0, 10)}` });
+
+function openFilm() {
+  if (app.dataset.ready !== "true") return;
+  enter("film");
+  film.open(label());
+  $("#film-go").focus({ preventScroll: true });
+}
+
+function closeFilm() {
+  if (mode() !== "film") return;
+  film.close();
+  enter("replay");
+  player.replay.choose(player.replay.look);
+  $("#replay-film").focus({ preventScroll: true });
 }
 
 // ---- 순위
@@ -601,8 +622,11 @@ function start() {
   cockpit = new Cockpit(stage, calm, records, { onLeave: leaveDrive, onSeat: takeSeat, onAgain: driveAgain, onLap: showResult });
   board = new Board(records, calm, { paintOf: () => stage.car.paintId, onPick: (key) => cockpit.picks.set(spec.id, key) });
   player = new Player(stage, calm, cockpit, { onClose: closeReplay });
-  photo = new Photo(stage, calm);
-  photo.onShape = measure;
+  const finder = new Finder();
+  photo = new Photo(stage, calm, finder);
+  film = new Film(stage, player, finder);
+  photo.onShape = film.onShape = measure;
+  $("#replay-film").hidden = !filmable();
   const wanted = readAddress();
   view = wanted.view;
   spots = new Spots($("#spots"), stage, showSpot);
@@ -615,7 +639,7 @@ function start() {
   buildChoices($("#cars"), "car", cars.map(({ id, short }) => ({ id, label: short, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
   buildChoices($("#views"), "view", VIEWS, "tab", pickView);
   check("view", view);
-  bindPointer(canvas, stage, { active: () => !["drive", "replay"].includes(mode()), onTap: tap, onHover: hover });
+  bindPointer(canvas, stage, { active: () => !["drive", "replay", "film"].includes(mode()), onTap: tap, onHover: hover });
   bindCars();
 
   $("#spin").addEventListener("click", () => {
@@ -633,7 +657,8 @@ function start() {
   window.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (mode() === "board") closeBoard();
-    else if (mode() === "photo") photo.printed ? photo.retake() : closePhoto();
+    else if (mode() === "photo") photo.finder.file ? photo.retake() : closePhoto();
+    else if (mode() === "film") film.making ? film.cancel() : film.finder.file ? film.again() : closeFilm();
     else if (closeUp) pickView("exterior");
   });
   $("#ranks").addEventListener("click", openBoard);
@@ -643,6 +668,8 @@ function start() {
   $("#replay-close").addEventListener("click", closeReplay);
   for (const id of ["#photo", "#result-photo", "#replay-photo"]) $(id).addEventListener("click", openPhoto);
   $("#photo-close").addEventListener("click", closePhoto);
+  $("#replay-film").addEventListener("click", openFilm);
+  $("#film-close").addEventListener("click", closeFilm);
   $("#photo-dark").addEventListener("click", () => setDark(!stage.dark));
   $("#race").addEventListener("click", () => (mode() === "result" ? driveAgain() : startDrive()));
   doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));

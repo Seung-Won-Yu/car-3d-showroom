@@ -64,7 +64,7 @@ export class Lens {
     this.camera.matrixAutoUpdate = false;
     this.size = new Vector2();
     this.count = 0;
-    this.total = GROUP;
+    this.total = this.group = GROUP;
     this.right = new Vector3();
     this.up = new Vector3();
     this.ahead = new Vector3();
@@ -94,7 +94,8 @@ export class Lens {
       this.most = new WebGLRenderTarget(width, height, sum);
     }
     this.crop = crop;
-    this.total = Math.max(1, Math.round(total / GROUP)) * GROUP;
+    this.group = Math.min(GROUP, total);
+    this.total = Math.round(total / this.group) * this.group;
     this.count = 0;
   }
 
@@ -174,10 +175,10 @@ export class Lens {
     const auto = this.stage.scene.matrixWorldAutoUpdate;
     for (let i = 0; i < times && !this.done; i += 1) {
       this.scene(spread(this.count));
-      const first = this.count % GROUP === 0;
-      this.run("add", this.rest, { add: !first, color: this.color.texture, depth: this.color.depthTexture, weight: 1 / GROUP, focus: this.far, seed: this.count % 97 });
+      const first = this.count % this.group === 0;
+      this.run("add", this.rest, { add: !first, color: this.color.texture, depth: this.color.depthTexture, weight: 1 / this.group, focus: this.far, seed: this.count % 97 });
       this.count += 1;
-      if (this.count % GROUP === 0) this.run("copy", this.most, { add: this.count > GROUP, color: this.rest.texture, weight: GROUP / this.total });
+      if (this.count % this.group === 0) this.run("copy", this.most, { add: this.count > this.group, color: this.rest.texture, weight: this.group / this.total });
     }
     this.nudge?.(0);
     this.stage.scene.matrixWorldAutoUpdate = auto;
@@ -185,8 +186,8 @@ export class Lens {
 
   // 지금까지 겹친 것을 보여 준다. target이 null이면 화면에
   develop(target = null, flip = 0) {
-    const full = Math.floor(this.count / GROUP) * GROUP;
-    const share = this.passes.show.uniforms.share.value.set(full ? this.total / this.count : 0, this.count % GROUP ? GROUP / this.count : 0);
+    const full = Math.floor(this.count / this.group) * this.group;
+    const share = this.passes.show.uniforms.share.value.set(full ? this.total / this.count : 0, this.count % this.group ? this.group / this.count : 0);
     this.run("show", target, { most: this.most.texture, rest: this.rest.texture, share, flip });
   }
 

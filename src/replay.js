@@ -30,6 +30,7 @@ export class Replay extends Drive {
     this.slow = false;
     this.playing = true;
     this.held = false;
+    this.window = this.still = null;
     this.running = true;
     this.shot = null;
     this.seek(0);
@@ -49,8 +50,34 @@ export class Replay extends Drive {
 
   // 중계로 볼 때는 결승선을 지나는 순간만 저절로 느려진다
   get rate() {
+    return this.rateAt(this.time);
+  }
+
+  rateAt(time) {
     if (this.slow) return SLOW;
-    return this.look === "tv" && !this.calm.matches && Math.abs(this.time - this.ran) < 0.32 ? 0.3 : 1;
+    return this.look === "tv" && !this.calm.matches && Math.abs(time - this.ran) < 0.32 ? 0.3 : 1;
+  }
+
+  // 그 구간을 틀면 dt마다 한 장씩 몇 장이 나오는지
+  lengthOf(from, to, dt) {
+    let count = 0;
+    for (let time = from; time < to; time += dt * this.rateAt(time)) count += 1;
+    return count;
+  }
+
+  // 그때의 속도(m/s)
+  paceAt(time) {
+    const { vx, vz } = along(this.lap.path, clamp(time, 0, this.end));
+    return Math.hypot(vx, vz);
+  }
+
+  // 구도를 잡을 화면의 크기. 영상을 만들 때는 영상의 크기, 고르는 동안에는 찍을 네모
+  get frame() {
+    return this.still ?? this.window ?? this.stage.rig.frame;
+  }
+
+  set frame(size) {
+    this.still = size;
   }
 
   play(on) {
@@ -141,6 +168,7 @@ export class Replay extends Drive {
     const floor = course.step(dt, { ...body, dark, on: this.on, calm: this.calm.matches });
     this.ghost.follow(this.rival?.path, this.time, body, course.place.deep ? 1 : dark, course);
     this.film(real, dt, jumped);
+    if (this.shot?.kind === "side" || this.shot?.kind === "chase") this.ghost.clear(stage.camera.position);
     this.jumped = false;
     if (this.playing && this.time >= this.end) {
       this.playing = false;
@@ -153,6 +181,15 @@ export class Replay extends Drive {
   // ---- 카메라
 
   film(real, dt, jumped) {
+    const { stage, time } = this;
+    this.shoot(real, dt, jumped);
+    // 고른 네모 안이 영상의 구도가 되게 화면을 넓혀 그린다
+    if (!this.window || this.still || this.held) return;
+    const { x, y, width, height, full } = this.window;
+    stage.camera.setViewOffset(width, height, -x, stage.camera.view.offsetY - y, full.width, full.height);
+  }
+
+  shoot(real, dt, jumped) {
     const { stage, time } = this;
     if (this.held) {
       this.setInside(false);
@@ -176,9 +213,9 @@ export class Replay extends Drive {
       this.follow(real);
       return this.hear(null, dt);
     }
-    const { camera, rig } = stage;
+    const { camera } = stage;
     const { body, on, car } = this;
-    const see = frame(shot, this.course, { x: body.x, y: on.y, z: body.z, heading: body.heading, along: on.along, across: on.across, size: car.spec.size, axles: car.axles }, rig.frame);
+    const see = frame(shot, this.course, { x: body.x, y: on.y, z: body.z, heading: body.heading, along: on.along, across: on.across, size: car.spec.size, axles: car.axles }, this.frame);
     // 사람이 돌리는 카메라처럼 조금 늦게 따라간다
     const pull = cut || !see.pan ? 1 : ease(see.pan, Math.max(dt, 1e-4));
     this.aimed.lerp(see.at, pull);
@@ -187,7 +224,7 @@ export class Replay extends Drive {
     camera.up.set(0, 1, 0);
     camera.lookAt(this.aimed);
     camera.fov = this.fov;
-    const { width, height, top, bottom } = rig.frame;
+    const { width, height, top = 0, bottom = 0 } = this.frame;
     camera.setViewOffset(width, height, 0, ((bottom - top) / 2) * 0.6, width, height);
     this.hear(see.fixed ? null : camera.position, dt);
   }
