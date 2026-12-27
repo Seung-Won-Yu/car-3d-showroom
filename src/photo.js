@@ -5,6 +5,7 @@ import { clamp } from "./motion.js";
 
 const $ = (selector) => document.querySelector(selector);
 const MM = [24, 135]; // 렌즈의 초점거리. 36mm 필름 기준
+export const WIDEST = 125; // 24mm로 세로 화면 전체를 볼 때의 화각
 const VIEW = { target: [0, 0.55, 0], zoom: [0.4, 1.8], polRange: [0.5, 1.57], fov: 40, spin: false };
 const OPEN = 0.13; // 흐림을 끝까지 올렸을 때 렌즈의 반지름(m)
 const SHUTTER = 0.2; // 속도감을 끝까지 올렸을 때 셔터가 열려 있는 시간(초)
@@ -14,9 +15,10 @@ export class Photo {
     Object.assign(this, { stage, calm, finder });
     this.lens = new Lens(stage);
     this.on = false;
+    this.widest = WIDEST;
     this.values = { mm: 50, blur: 0.42, rush: 0.45 };
     this.shape = [4, 5];
-    this.els = { dot: $("#focus"), shutter: $("#shutter"), rush: $("#photo-rush").parentElement };
+    this.els = { dot: $("#focus"), shutter: $("#shutter"), rush: $("#photo-rush").parentElement, aim: $("#photo-aim"), dark: $("#photo-dark") };
     for (const key of ["mm", "blur", "rush"]) {
       const slide = $(`#photo-${key}`);
       slide.addEventListener("input", () => {
@@ -148,8 +150,10 @@ export class Photo {
   draw(moving, interval) {
     if (this.finder.file) return true;
     const { lens } = this;
-    if (moving && !this.busy) {
-      this.fresh = true;
+    if (moving) {
+      // 찍는 중에 화면 크기가 바뀌었거나 그림판을 잃었다 되찾았으면 처음부터 다시 겹친다
+      if (this.busy) this.expose();
+      else this.fresh = true;
       return false;
     }
     if (this.fresh) {
@@ -172,6 +176,11 @@ export class Photo {
     return lens.count < this.next;
   }
 
+  // 그림판을 잃었다 되찾았을 때
+  renew() {
+    this.seen = null;
+  }
+
   get waiting() {
     return !this.finder.file && (this.fresh || !this.lens.done);
   }
@@ -190,21 +199,24 @@ export class Photo {
 
   async shoot() {
     if (this.busy || this.finder.file) return;
-    const { lens, stage, els, finder } = this;
+    const { lens, stage, finder } = this;
     const [w, h] = this.shape;
     const phone = window.matchMedia("(pointer: coarse)").matches;
     const area = phone ? 3.3e6 : 5.8e6;
     const unit = Math.sqrt(area / (w * h));
     const [width, height] = [Math.round((unit * w) / 2) * 2, Math.round((unit * h) / 2) * 2];
-    finder.progress(0);
-    els.shutter.disabled = true;
+    this.lock(true);
     try {
       const exposed = new Promise((resolve) => (this.busy = resolve));
       stage.rig.release(0, 0);
-      this.tune();
-      lens.begin(width, height, this.crop, phone ? 144 : 320);
-      this.fresh = false;
-      this.pace = 2;
+      stage.rig.snap();
+      this.expose = () => {
+        this.tune();
+        lens.begin(width, height, this.crop, phone ? 144 : 320);
+        this.fresh = false;
+        this.pace = 2;
+      };
+      this.expose();
       stage.wake();
       await exposed;
       if (!this.on) return;
@@ -219,11 +231,17 @@ export class Photo {
       finder.say("사진을 만들지 못했어요. 다시 찍어 주세요.");
     } finally {
       this.busy = null;
-      finder.progress(null);
-      els.shutter.disabled = false;
+      this.lock(false);
       lens.dispose();
       this.again();
     }
+  }
+
+  // 찍는 동안에는 구도와 렌즈를 바꾸지 못한다
+  lock(on) {
+    const { aim, dark, shutter } = this.els;
+    this.finder.progress(on ? 0 : null);
+    aim.inert = dark.disabled = shutter.disabled = on;
   }
 
   // 모델을 만든 사람과 사용 조건을 사진에도 남긴다(CC BY)

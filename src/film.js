@@ -40,6 +40,7 @@ export class Film {
       this.shape = event.target.value.split(":").map(Number);
       this.onShape();
     });
+    stage.renderer.domElement.addEventListener("webglcontextlost", () => (this.broken = new Error("그림판을 잃었습니다")));
     this.go.addEventListener("click", () => (this.making ? this.cancel() : this.make()));
   }
 
@@ -78,8 +79,15 @@ export class Film {
     this.go.focus({ preventScroll: true });
   }
 
+  // 압축하던 것도 바로 그만둔다. 기다리던 곳에서는 오류가 나고 make가 정리한다
   cancel() {
     this.stopped = true;
+    this.shut();
+  }
+
+  shut() {
+    if (this.picture && this.picture.encoder.state !== "closed") this.picture.encoder.close();
+    this.picture = null;
   }
 
   // 만드는 동안에는 모양과 길이를 바꾸지 못한다
@@ -89,15 +97,20 @@ export class Film {
     for (const pick of this.picks) pick.disabled = on;
   }
 
-  async encoder(width, height, fps, bitrate, chunks) {
-    for (const codec of CODECS) {
-      const config = { codec, width, height, framerate: fps, bitrate, avc: { format: "avc" } };
-      const { supported } = await VideoEncoder.isConfigSupported(config).catch(() => ({}));
-      if (!supported) continue;
-      const out = { width, height, chunks };
-      out.encoder = new VideoEncoder({ output: (chunk, meta) => this.store(out, chunk, meta), error: (error) => (this.broken = error) });
-      out.encoder.configure(config);
-      return out;
+  // 기기가 압축할 수 있는 가장 좋은 것을 고른다. 1080을 못 하면 720으로 낮춘다
+  async encoder([w, h], fps, rate) {
+    for (const short of [1080, 720]) {
+      const [width, height] = [w, h].map((side) => Math.round((side * short) / Math.min(w, h) / 2) * 2);
+      const bitrate = Math.round(rate * Math.min(1, (width * height) / (1080 * 1920)));
+      for (const codec of CODECS) {
+        const config = { codec, width, height, framerate: fps, bitrate, avc: { format: "avc" } };
+        const { supported } = await VideoEncoder.isConfigSupported(config).catch(() => ({}));
+        if (!supported) continue;
+        const out = { width, height, chunks: [] };
+        out.encoder = new VideoEncoder({ output: (chunk, meta) => this.store(out, chunk, meta), error: (error) => (this.broken = error) });
+        out.encoder.configure(config);
+        return out;
+      }
     }
     throw new Error("이 브라우저는 mp4 영상을 만들지 못합니다");
   }
@@ -109,15 +122,17 @@ export class Film {
     out.chunks.push({ type: chunk.type, timestamp: chunk.timestamp, data });
   }
 
+  // 소리를 못 만들면 null. 그래도 영상은 남긴다
   async voice(tape) {
     if (!tape || !window.AudioEncoder) return null;
+    let broken = false;
     const samples = await tape.context.startRendering();
     for (const codec of ["mp4a.40.2", "opus"]) {
       const config = { codec, sampleRate: RATE, numberOfChannels: 1, bitrate: 128_000 };
       const { supported } = await AudioEncoder.isConfigSupported(config).catch(() => ({}));
       if (!supported) continue;
       const out = { chunks: [], config };
-      const encoder = new AudioEncoder({ output: (chunk, meta) => this.store(out, chunk, meta), error: (error) => (this.broken = error) });
+      const encoder = new AudioEncoder({ output: (chunk, meta) => this.store(out, chunk, meta), error: () => (broken = true) });
       encoder.configure(config);
       const wave = samples.getChannelData(0);
       for (let at = 0; at < wave.length; at += RATE / 10) {
@@ -128,7 +143,7 @@ export class Film {
       }
       await encoder.flush();
       encoder.close();
-      return out.config.description || codec === "opus" ? out : null;
+      return !broken && (out.config.description || codec === "opus") ? out : null;
     }
     return null;
   }
@@ -142,9 +157,6 @@ export class Film {
     const fps = phone ? 30 : 60;
     // 셔터가 열린 동안(한 장의 반)을 여러 번 나눠 그려 겹치면 빠른 것이 흐른다
     const [steps, open] = phone ? [12, 6] : [14, 7];
-    const [w, h] = this.shape;
-    const unit = 1080 / Math.min(w, h);
-    const [width, height] = [Math.round((w * unit) / 2) * 2, Math.round((h * unit) / 2) * 2];
     const back = { time: replay.time, look: replay.look, slow: replay.slow };
     const short = $("#film-long input:checked").value === "short";
     this.busy(true);
@@ -154,9 +166,11 @@ export class Film {
     finder.progress(0);
     player.quiet(true);
     stage.filming = true;
-    const sheet = Object.assign(document.createElement("canvas"), { width, height });
-    let picture;
+    const sheet = document.createElement("canvas");
     try {
+      const picture = (this.picture = await this.encoder(this.shape, fps, (phone ? 8 : 12) * 1e6));
+      if (this.stopped) return;
+      const { width, height } = Object.assign(sheet, { width: picture.width, height: picture.height });
       replay.slow = false;
       if (short) replay.look = "tv";
       replay.window = null;
@@ -164,7 +178,6 @@ export class Film {
       const cuts = short ? highlights(replay) : [{ from: 0, to: replay.end }];
       const total = cuts.reduce((sum, { from, to }) => sum + replay.lengthOf(from, to, 1 / fps), 0);
       const seconds = total / fps;
-      picture = await this.encoder(width, height, fps, (phone ? 8 : 12) * 1e6 * Math.min(1, (width * height) / (1080 * 1920)), []);
       const tape = window.OfflineAudioContext ? new Sound(null, { context: new OfflineAudioContext(1, Math.ceil(seconds * RATE), RATE), voice: car.spec.engine.voice, seconds }) : null;
       this.monitor(true);
       renderer.setPixelRatio(1);
@@ -205,7 +218,7 @@ export class Film {
           picture.encoder.encode(image, { keyFrame: i === 0 || count % (fps * 2) === 0 });
           image.close();
           count += 1;
-          while (picture.encoder.encodeQueueSize > 6 && !this.broken) await new Promise((resolve) => setTimeout(resolve, 2));
+          while (picture.encoder.encodeQueueSize > 6 && !this.broken && !this.stopped) await new Promise((resolve) => setTimeout(resolve, 2));
           if (performance.now() - shown > 60) {
             shown = performance.now();
             finder.progress((count / total) * 0.97);
@@ -215,16 +228,17 @@ export class Film {
         }
       }
       await picture.encoder.flush();
-      const audio = await this.voice(tape);
+      const audio = await this.voice(tape).catch(() => null);
       if (this.stopped || !this.on) return;
       if (this.broken) throw this.broken;
       await finder.show(mp4({ video: picture, audio, seconds }), `${this.subject.file}.mp4`);
       if (tape && !audio) finder.say("이 브라우저에서는 소리 없이 만들어요.");
     } catch (error) {
+      if (this.stopped) return;
       console.error(error);
       finder.say("영상을 만들지 못했어요. 다른 브라우저에서 열어 보세요.");
     } finally {
-      if (picture && picture.encoder.state !== "closed") picture.encoder.close();
+      this.shut();
       lens.dispose();
       Object.assign(replay, { frame: null, look: back.look, slow: back.slow });
       this.busy(false);

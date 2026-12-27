@@ -7,6 +7,7 @@ const GAP = 48; // 자리를 적는 간격(틱)
 const EVERY = GAP / TICKS;
 const GRAIN = [0.05, 0.05, 0.012]; // 자리와 방향을 이만큼 단위로 줄여 적는다(m, m, 라디안)
 const VERSION = 1;
+const LONGEST = 1023; // 링크에 담는 자리의 수. 7분쯤이다
 export const NAME = 10; // 이름의 가장 긴 글자 수
 
 // ---- 자리 적기
@@ -133,6 +134,7 @@ export function pack({ id, name, time, hits, missed, splits, path }, route) {
   splits.forEach((split, i) => bits.putSmall(ticks(split) - ticks(splits[i - 1] ?? 0), 9));
 
   const count = path.length / 3;
+  if (count > LONGEST) throw new Error("너무 긴 기록이다");
   bits.put(count, 10);
   for (let k = 0; k < 3; k += 1) {
     const spots = Array.from({ length: count }, (_, i) => Math.round(path[i * 3 + k] / GRAIN[k]));
@@ -148,7 +150,7 @@ export function pack({ id, name, time, hits, missed, splits, path }, route) {
 
 // 읽을 수 없거나 그 길을 달린 기록이 아니면 오류를 낸다. top은 그 차가 낼 수 있는 속도(m/s)
 export function unpack(text, route, top) {
-  if (!/^[\w-]{40,2400}$/.test(text)) throw new Error("기록이 아니다");
+  if (!/^[\w-]{40,6000}$/.test(text)) throw new Error("기록이 아니다");
   const bytes = toBytes(text);
   const sum = bytes.splice(-2);
   if (check(bytes) !== sum[0] * 256 + sum[1]) throw new Error("기록이 중간에 바뀌었다");

@@ -6,21 +6,30 @@ import { routeOf } from "./route.js";
 const STORE = "showroom:laps"; // { me: { id, name }, best: { 차: 줄인 기록 }, friends: { 차: [[차 색, 줄인 기록], …] } }
 const MOST = 30; // 차마다 남겨 두는 친구 기록 수
 
-// 저장이 막힌 브라우저에서도 이번에 달리는 동안은 남는다.
-function open() {
+const each = (table, fit) => Object.fromEntries(Object.entries(table ?? {}).map(([car, value]) => [car, fit(value)]).filter(([, value]) => value));
+const word = (value) => typeof value === "string" && value;
+
+// 저장해 둔 것. 없거나 읽을 수 없으면 null, 모양이 틀린 칸은 버린다.
+function stored() {
   try {
-    const kept = JSON.parse(localStorage.getItem(STORE));
-    if (kept?.me?.id && kept.best && kept.friends) return kept;
+    const { me, best, friends } = JSON.parse(localStorage.getItem(STORE));
+    if (!Number.isInteger(me.id)) return null;
+    return { me: { id: me.id, name: tidy(me.name ?? "") }, best: each(best, word), friends: each(friends, (list) => Array.isArray(list) && list.filter((one) => word(one?.[0]) && word(one[1]))) };
   } catch {
-    // 처음 온 것으로 본다
+    return null;
   }
-  return { me: { id: 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 0xfffffe, name: "" }, best: {}, friends: {} };
 }
 
 export class Records {
   constructor() {
-    this.kept = open();
+    this.kept = stored() ?? { me: { id: 1 + (crypto.getRandomValues(new Uint32Array(1))[0] % 0xfffffe), name: "" }, best: {}, friends: {} };
     this.laps = new Map(); // 한 번 편 기록
+    window.addEventListener("storage", () => this.refresh());
+  }
+
+  // 다른 탭에서 남긴 기록을 덮어쓰지 않게, 고치기 전에 다시 읽는다. 저장이 막힌 브라우저에서는 들고 있던 것을 쓴다.
+  refresh() {
+    this.kept = stored() ?? this.kept;
   }
 
   save() {
@@ -51,6 +60,7 @@ export class Records {
   }
 
   set name(name) {
+    this.refresh();
     this.kept.me.name = tidy(name);
     this.save();
   }
@@ -63,14 +73,22 @@ export class Records {
   }
 
   // 방금 달린 기록. 더 빨랐으면 최고 기록으로 남긴다. 링크로 보낼 때와 똑같이 줄였다가 편 것을 돌려준다.
+  // 너무 오래 걸렸거나 길을 따라 돌지 않아서 링크로 보낼 수 없는 기록은 null
   add(spec, lap) {
-    const code = this.pack(spec, lap);
+    this.refresh();
+    let code;
+    try {
+      code = this.pack(spec, lap);
+    } catch {
+      return null;
+    }
+    const mine = this.read(spec, code);
     const before = this.best(spec);
-    if (!before || lap.time < before.time) {
+    if (mine && (!before || mine.time < before.time)) {
       this.kept.best[spec.id] = code;
       this.save();
     }
-    return this.read(spec, code);
+    return mine;
   }
 
   pack(spec, lap) {
@@ -82,11 +100,12 @@ export class Records {
   // 링크로 받은 기록을 순위에 넣는다. 같은 사람이 다시 보내면 빠른 것만 남긴다. 읽을 수 없으면 오류를 낸다.
   meet(spec, paint, code) {
     const lap = unpack(code, routeOf(spec.road), spec.drive.top);
+    this.refresh();
     if (lap.id === this.kept.me.id) return { ...lap, mine: true };
     const others = (this.kept.friends[spec.id] ?? []).filter(([, old]) => this.read(spec, old));
     const known = others.find(([, old]) => this.read(spec, old).id === lap.id);
     if (!known || lap.time < this.read(spec, known[1]).time) {
-      const list = [...others.filter((one) => one !== known), [paint, code]];
+      const list = [...others.filter((one) => one !== known), [spec.paints.some(({ id }) => id === paint) ? paint : spec.paints[0].id, code]];
       this.kept.friends[spec.id] = list.sort((a, b) => this.read(spec, a[1]).time - this.read(spec, b[1]).time).slice(0, MOST);
       this.save();
     }
@@ -94,7 +113,8 @@ export class Records {
   }
 
   forget(spec, key) {
-    this.kept.friends[spec.id] = this.kept.friends[spec.id].filter(([, code]) => `friend-${this.read(spec, code)?.id}` !== key);
+    this.refresh();
+    this.kept.friends[spec.id] = (this.kept.friends[spec.id] ?? []).filter(([, code]) => `friend-${this.read(spec, code)?.id}` !== key);
     this.save();
   }
 

@@ -412,7 +412,7 @@ export class Drive {
   // 결과를 보여 주는 동안에는 선 차를 둘러본다. 카메라는 전시할 때 쓰는 것과 같다.
   salute(dt) {
     const { body, on, course, stage } = this;
-    stage.rig.move({ x: body.x, y: on.y, z: body.z, heading: body.heading }, (look) => course.clear(look));
+    stage.rig.move({ x: body.x, y: on.y, z: body.z, heading: body.heading }, (look) => course.clear(look, stage.lens?.widest));
     return stage.rig.step(dt);
   }
 

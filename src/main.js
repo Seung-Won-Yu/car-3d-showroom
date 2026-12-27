@@ -5,7 +5,7 @@ import { Cockpit } from "./cockpit.js";
 import { Film, filmable } from "./film.js";
 import { Finder } from "./finder.js";
 import { nextFrame } from "./motion.js";
-import { Photo } from "./photo.js";
+import { Photo, WIDEST } from "./photo.js";
 import { Player } from "./player.js";
 import { bindPointer } from "./pointer.js";
 import { Records } from "./records.js";
@@ -45,6 +45,7 @@ let closeUp = null; // 가까이 보고 있는 특징: { undo } 돌아갈 때 �
 let spec = cars[0];
 let view = "exterior";
 const chosen = new Map(); // 차마다 고른 색
+let pending = 0; // 화면이 바뀌는 중이면 그 번호
 let turn = 0; // 화면을 바꿀 때마다 1씩 늘린다. 기다리는 사이 다른 것을 고르면 먼저 것은 그만둔다.
 
 const ready = () => stage.car?.spec === spec;
@@ -205,9 +206,11 @@ function applyView(options) {
 // 화면을 어둡게 넘기는 사이에 change를 한다. 그동안 다른 것을 고르면 하지 않는다.
 async function cut(change) {
   const mine = ++turn;
+  pending = mine;
   app.dataset.ready = "false";
   await wait(calm.matches ? 0 : 200);
   if (mine !== turn) return;
+  pending = 0;
   change();
   app.dataset.ready = "true";
 }
@@ -394,12 +397,13 @@ async function startDrive() {
   canvas.focus({ preventScroll: true });
 }
 
-let leaving = false; // 나가는 동안에는 자리를 바꾸지 않는다
+// 화면이 바뀌는 짧은 동안 누른 것은 받지 않는다. 먼저 누른 것과 엇갈리면 반만 바뀐 화면이 남는다.
+const changing = () => pending === turn;
+let leaving = 0; // 시승에서 나가는 전환의 번호
 
 function leaveDrive() {
-  leaving = true;
+  if (changing()) return;
   cut(() => {
-    leaving = false;
     view = cockpit.drive.cockpit ? "interior" : "exterior";
     cockpit.stop();
     invite = null;
@@ -411,10 +415,12 @@ function leaveDrive() {
     $("#drive").focus({ preventScroll: true });
     preload();
   });
+  leaving = turn;
 }
 
 // 한 바퀴를 마치면 선 차를 앞에서 보여 주고 순위를 연다.
 function showResult({ lap, before }) {
+  if (leaving === turn) return;
   finished = lap;
   cut(() => {
     app.dataset.view = "exterior";
@@ -430,7 +436,7 @@ function showResult({ lap, before }) {
 }
 
 function driveAgain() {
-  if (leaving) return;
+  if (changing()) return;
   if (mode() !== "result") return cockpit.again();
   cut(() => {
     const inside = cockpit.drive.cockpit;
@@ -445,21 +451,25 @@ function driveAgain() {
 // ---- 다시 보기. 닫으면 보던 화면으로 돌아간다
 
 async function openReplay() {
+  if (changing()) return;
   const from = mode();
   const rows = records.table(spec);
   const picked = rows.find(({ key }) => key === board.picked);
   // 막 달렸으면 그 한 바퀴를 상대와 함께, 순위에서는 고른 기록을 본다
   const film = from === "result" ? { lap: finished, rival: picked?.lap, name: "나" } : { lap: picked.lap, name: picked.name };
-  const mine = turn + 1;
-  app.dataset.ready = "false";
+  const mine = ++turn;
+  const late = setTimeout(() => mine === turn && board.say("길을 불러오는 중이에요"), 200);
   try {
     await cockpit.load();
   } catch (error) {
     console.error(error);
-    app.dataset.ready = "true";
-    return board.say("길을 불러오지 못했어요. 다시 눌러 주세요.");
+    if (mine === turn) board.say("길을 불러오지 못했어요. 다시 눌러 주세요.");
+    return;
+  } finally {
+    clearTimeout(late);
   }
-  if (mine !== turn + 1 || mode() !== from) return;
+  if (mine !== turn) return;
+  board.say();
   setDoors(false);
   cut(() => {
     player.from = from;
@@ -471,7 +481,7 @@ async function openReplay() {
 }
 
 function closeReplay() {
-  if (mode() !== "replay") return;
+  if (changing() || mode() !== "replay") return;
   cut(() => {
     player.close();
     enter(player.from);
@@ -528,7 +538,7 @@ async function openPhoto() {
     photo.open({
       ...label(),
       home,
-      clear: (look) => course.clear(look, 125),
+      clear: (look) => course.clear(look, WIDEST),
       nudge: from === "replay" ? (shift) => player.replay.nudge(shift) : null,
       from: inside ? { az: PODIUM.az, pol: PODIUM.pol } : { az: Math.atan2(dx, dz) - home.heading, pol: Math.acos(dy / Math.hypot(dx, dy, dz)) },
     });
@@ -539,7 +549,7 @@ async function openPhoto() {
 }
 
 function closePhoto() {
-  if (mode() !== "photo") return;
+  if (changing() || mode() !== "photo") return;
   cut(() => {
     const { from } = photo;
     photo.close();
@@ -591,13 +601,15 @@ function openBoard() {
 }
 
 function closeBoard() {
+  if (changing()) return;
+  turn += 1; // 길을 기다리던 다시 보기를 그만둔다
   enter("show");
   stage.wake();
   $("#ranks").focus({ preventScroll: true });
 }
 
 function takeSeat(inside) {
-  if (leaving || mode() !== "drive") return;
+  if (changing() || mode() !== "drive") return;
   cut(() => {
     app.dataset.view = inside ? "interior" : "exterior";
     stage.setCabin(inside);
@@ -619,7 +631,7 @@ function start() {
     return;
   }
 
-  cockpit = new Cockpit(stage, calm, records, { onLeave: leaveDrive, onSeat: takeSeat, onAgain: driveAgain, onLap: showResult });
+  cockpit = new Cockpit(stage, calm, records, { listens: () => ["drive", "result"].includes(mode()), onLeave: leaveDrive, onSeat: takeSeat, onAgain: driveAgain, onLap: showResult });
   board = new Board(records, calm, { paintOf: () => stage.car.paintId, onPick: (key) => cockpit.picks.set(spec.id, key) });
   player = new Player(stage, calm, cockpit, { onClose: closeReplay });
   const finder = new Finder();
@@ -639,7 +651,7 @@ function start() {
   buildChoices($("#cars"), "car", cars.map(({ id, short }) => ({ id, label: short, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
   buildChoices($("#views"), "view", VIEWS, "tab", pickView);
   check("view", view);
-  bindPointer(canvas, stage, { active: () => !["drive", "replay", "film"].includes(mode()), onTap: tap, onHover: hover });
+  bindPointer(canvas, stage, { active: () => !["drive", "replay", "film"].includes(mode()) && !photo.busy, onTap: tap, onHover: hover });
   bindCars();
 
   $("#spin").addEventListener("click", () => {

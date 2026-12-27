@@ -52,6 +52,7 @@ export class Stage {
     canvas.addEventListener("webglcontextrestored", () => {
       this.studio.renew();
       this.light();
+      this.lens?.renew();
       this.wake();
     });
   }

@@ -41,6 +41,7 @@ export function bindPointer(canvas, stage, { active, onTap, onHover }) {
     }
     const before = center();
     points.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (!ready()) return;
     const after = center();
     const dx = after.x - before.x;
     const dy = after.y - before.y;
@@ -63,7 +64,7 @@ export function bindPointer(canvas, stage, { active, onTap, onHover }) {
     if (!points.delete(event.pointerId)) return;
     spread = 0;
     if (points.size) return;
-    const still = event.timeStamp - speed.at > 70 || stage.calm.matches;
+    const still = event.timeStamp - speed.at > 70 || stage.calm.matches || !ready();
     stage.rig.release(still ? 0 : speed.x, still ? 0 : speed.y);
     if (event.type === "pointerup" && travel < 6 && ready()) onTap(event.clientX, event.clientY);
     stage.wake();

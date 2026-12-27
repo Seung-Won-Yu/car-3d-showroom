@@ -48,7 +48,7 @@ export class Board {
     clearTimeout(this.later);
     if (before && !this.calm.matches) {
       this.draw(picked, before);
-      this.later = setTimeout(() => this.draw(picked), 650);
+      this.later = setTimeout(() => this.draw(this.picked), 650); // 그사이 상대를 바꿨을 수 있다
     } else {
       this.draw(picked);
     }
@@ -100,11 +100,11 @@ export class Board {
     this.picked = key;
     const input = [...this.rows.querySelectorAll("input")].find(({ value }) => value === key);
     if (input) input.checked = true;
-    this.say(HINT);
+    this.say();
     $("#forget").hidden = input?.parentElement.dataset.kind !== "friend";
   }
 
-  say(text) {
+  say(text = HINT) {
     this.note.textContent = text;
   }
 
@@ -115,7 +115,7 @@ export class Board {
     $("#board-actions").hidden = on;
     this.rows.hidden = on;
     this.note.parentElement.hidden = on;
-    this.say(HINT);
+    this.say();
     if (!on) return move && $("#send").focus();
     this.input.value = this.records.name;
     this.input.focus();

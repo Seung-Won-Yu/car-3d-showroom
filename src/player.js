@@ -52,7 +52,8 @@ export class Player {
   close() {
     this.on = false;
     this.replay.stop();
-    if (!this.loud) this.cockpit.sound.stop();
+    if (this.loud) this.quiet(false); // 영상을 만들다 닫았으면 꺼져 있다
+    else this.cockpit.sound.stop();
   }
 
   toggle(on = !this.replay.playing) {
