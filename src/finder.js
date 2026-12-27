@@ -81,13 +81,18 @@ export class Finder {
     const url = URL.createObjectURL(file);
     const moving = blob.type.startsWith("video");
     const el = moving ? els.video : els.image;
+    const mine = (this.opening = {});
     el.src = url;
     if (moving) {
       // 소리가 있는 영상을 저절로 틀지 못하게 막는 브라우저에서는 소리를 끄고 튼다
       el.muted = false;
       await el.play().catch(() => ((el.muted = true), el.play())).catch(() => {});
+    } else {
+      await el.decode().catch((error) => {
+        if (mine === this.opening) throw error;
+      });
     }
-    else await el.decode();
+    if (mine !== this.opening) return URL.revokeObjectURL(url); // 그사이 닫았다
     Object.assign(this, { file, url });
     els.image.hidden = moving;
     els.video.hidden = !moving;
@@ -102,7 +107,7 @@ export class Finder {
   hide() {
     const { els } = this;
     if (this.file) URL.revokeObjectURL(this.url);
-    this.file = null;
+    this.file = this.opening = null;
     els.video.pause();
     for (const el of [els.image, els.video]) el.removeAttribute("src");
     els.video.load(); // 마지막 장면까지 놓아준다

@@ -85,6 +85,7 @@ export class Film {
   // 압축하던 것도 바로 그만둔다. 기다리던 곳에서는 오류가 나고 make가 정리한다
   cancel() {
     this.stopped = true;
+    this.quit?.();
     this.shut();
   }
 
@@ -165,6 +166,7 @@ export class Film {
     this.busy(true);
     this.stopped = false;
     this.broken = null;
+    const quit = new Promise((resolve) => (this.quit = resolve));
     finder.say("");
     finder.progress(0);
     player.quiet(true);
@@ -197,7 +199,7 @@ export class Film {
         }
       }
       await picture.encoder.flush();
-      const audio = await this.voice(tape).catch(() => null);
+      const audio = await Promise.race([this.voice(tape).catch(() => null), quit]);
       if (this.over) return;
       await finder.show(mp4({ video: picture, audio, seconds }), `${this.subject.file}.mp4`);
       if (tape && !audio) finder.say("이 브라우저에서는 소리 없이 만들어요.");

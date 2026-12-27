@@ -216,11 +216,13 @@ export class Stage {
     this.wake();
   }
 
+  // 그림판의 크기가 달라졌으면 true. 그때는 그려 둔 것이 지워진다
   useRatio(ratio) {
-    if (Math.abs(ratio - this.ratio) < 0.01) return;
+    if (Math.abs(ratio - this.ratio) < 0.01) return false;
     this.ratio = ratio;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.rig.frame.width, this.rig.frame.height, false);
+    return true;
   }
 
   wake() {
@@ -272,9 +274,9 @@ export class Stage {
     if (this.lens) alive = this.lens.moving;
     alive = this.car.gauges.show(this.pilot.dash ?? parked(), { seated: this.inside, now }) || alive;
 
-    this.useRatio(alive ? this.motionRatio : this.full);
+    const wiped = this.useRatio(alive ? this.motionRatio : this.full);
     // 사진을 겹쳐 그리는 동안에는 화면을 건드리지 않는다
-    if (!this.lens?.draw(alive, interval)) {
+    if (!this.lens?.draw(alive, interval) || wiped) {
       this.rear.draw(this.scene, this.car, this.camera, this.inside && this.site.open);
       if (this.site.open) this.site.course.reflect?.(this.camera);
       this.renderer.render(this.scene, this.camera);

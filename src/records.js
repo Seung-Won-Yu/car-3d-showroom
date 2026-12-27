@@ -29,14 +29,15 @@ export class Records {
 
   // 다른 탭에서 남긴 기록을 덮어쓰지 않게, 고치기 전에 다시 읽는다. 저장이 막힌 브라우저에서는 들고 있던 것을 쓴다.
   refresh() {
-    this.kept = stored() ?? this.kept;
+    if (!this.full) this.kept = stored() ?? this.kept;
   }
 
   save() {
     try {
       localStorage.setItem(STORE, JSON.stringify(this.kept));
+      this.full = false;
     } catch {
-      // 이번에 달리는 동안만 남는다
+      this.full = true; // 이번에 달리는 동안만 남는다. 저장된 옛것을 다시 읽어 덮어쓰지 않는다
     }
   }
 
@@ -97,18 +98,19 @@ export class Records {
 
   // ---- 친구 기록
 
-  // 링크로 받은 기록을 순위에 넣는다. 같은 사람이 다시 보내면 빠른 것만 남긴다. 읽을 수 없으면 오류를 낸다.
+  // 링크로 받은 기록을 순위에 넣는다. 같은 사람이 다시 보내면 빠른 것만 남기고, 남긴 기록을 돌려준다. 읽을 수 없으면 오류를 낸다.
   meet(spec, paint, code) {
     const lap = unpack(code, routeOf(spec.road), spec.drive.top);
     this.refresh();
     if (lap.id === this.kept.me.id) return { ...lap, mine: true };
-    const others = (this.kept.friends[spec.id] ?? []).filter(([, old]) => this.read(spec, old));
-    const known = others.find(([, old]) => this.read(spec, old).id === lap.id);
-    if (!known || lap.time < this.read(spec, known[1]).time) {
-      const list = [...others.filter((one) => one !== known), [spec.paints.some(({ id }) => id === paint) ? paint : spec.paints[0].id, code]];
-      this.kept.friends[spec.id] = list.sort((a, b) => this.read(spec, a[1]).time - this.read(spec, b[1]).time).slice(0, MOST);
-      this.save();
-    }
+    const timeOf = ([, old]) => this.read(spec, old).time;
+    const all = (this.kept.friends[spec.id] ?? []).filter(([, old]) => this.read(spec, old));
+    const known = all.find(([, old]) => this.read(spec, old).id === lap.id);
+    if (known && timeOf(known) <= lap.time) return this.read(spec, known[1]);
+    // 자리가 차면 느린 것부터 뺀다. 방금 받은 것은 느려도 남긴다
+    const others = all.filter((one) => one !== known).sort((a, b) => timeOf(a) - timeOf(b)).slice(0, MOST - 1);
+    this.kept.friends[spec.id] = [...others, [spec.paints.some(({ id }) => id === paint) ? paint : spec.paints[0].id, code]];
+    this.save();
     return lap;
   }
 

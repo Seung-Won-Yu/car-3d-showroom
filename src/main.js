@@ -39,6 +39,7 @@ let photo;
 let film;
 let finished = null; // 방금 마친 한 바퀴
 let spots;
+let letter = null; // 달리거나 찍는 중에 연 주소
 let invite = null; // 링크로 받은 기록: { spec, text }
 let closeUp = null; // 가까이 보고 있는 특징: { undo } 돌아갈 때 되돌릴 일
 let spec = cars[0];
@@ -73,8 +74,19 @@ function readAddress() {
   return { car, paint: car.paints.find(({ id }) => id === paintId), view: VIEWS.some(({ id }) => id === viewId) ? viewId : "exterior" };
 }
 
+const busy = () => cockpit.on || player.on || photo.on;
+
+function visit() {
+  letter = null;
+  const next = readAddress();
+  if (mode() === "board") enter("show");
+  view = next.view;
+  check("view", view);
+  pickCar(next.car.id, { paint: next.paint });
+}
+
 function writeAddress() {
-  if (!ready()) return;
+  if (!ready() || letter) return; // 아직 열지 못한 주소를 덮어쓰지 않는다
   const parts = [spec.id, stage.car.paintId, view];
   history.replaceState(null, "", parts.join("/") === `${cars[0].id}/${cars[0].paints[0].id}/exterior` ? location.pathname : `#${parts.join("/")}`);
 }
@@ -234,6 +246,7 @@ async function cut(change) {
   pending = 0;
   change();
   app.dataset.ready = "true";
+  if (letter && !busy()) visit();
 }
 
 // 실내로 드나들 때만 화면을 넘기고, 나머지 시점은 카메라가 그대로 이어서 움직인다.
@@ -396,7 +409,10 @@ async function startDrive() {
   if (!ready() || cockpit.on || app.dataset.ready !== "true") return;
   endCloseUp();
   setDoors(false);
-  if (!(await road(lineEl, line()))) return;
+  if (!(await (mode() === "board" ? road(board.note, HINT) : road(lineEl, line())))) return;
+  // 기다리는 사이에 가까이 보거나 연 것을 되돌린다
+  endCloseUp();
+  setDoors(false);
   delete canvas.dataset.over;
   enter("drive");
   cockpit.start(view === "interior");
@@ -497,6 +513,7 @@ async function openPhoto() {
   if (from === "show") {
     endCloseUp();
     if (!(await road(lineEl, line()))) return;
+    endCloseUp();
   }
   // 지금 보던 쪽에서 그대로 시작한다
   const { camera, rig } = stage;
@@ -565,7 +582,8 @@ function closeFilm() {
 // ---- 순위
 
 function openBoard() {
-  if (!ready()) return;
+  if (!ready() || changing()) return;
+  turn += 1; // 길을 기다리던 시승이나 사진을 그만둔다
   endCloseUp();
   board.open(spec, cockpit.rivalOf(spec)?.key);
   $("#race").textContent = "달려 보기";
@@ -664,13 +682,10 @@ function start() {
   for (const type of ["pointerenter", "focus"]) $("#drive").addEventListener(type, () => ready() && !cockpit.on && prepareDrive());
   new ResizeObserver(() => stage.car && measure()).observe(app);
   window.addEventListener("hashchange", () => {
-    if (cockpit.on || player.on || photo.on) return;
-    const next = readAddress();
-    if (mode() === "board") enter("show");
-    view = next.view;
-    check("view", view);
-    pickCar(next.car.id, { paint: next.paint });
+    letter = location.hash;
+    if (!busy()) visit();
   });
+  window.addEventListener("storage", () => ["board", "result"].includes(mode()) && board.draw(cockpit.rivalOf(spec)?.key));
 
   pickCar(wanted.car.id, { first: true, paint: wanted.paint });
   setSpin(!calm.matches);
