@@ -12,9 +12,9 @@ export class Finder {
     this.els.again.addEventListener("click", () => this.onAgain());
   }
 
-  // area는 글자가 가리지 않는 곳. 고르는 판의 위와 옆 가운데 네모가 더 크게 잡히는 쪽에 둔다
-  fit({ width, height, top, bottom, panel }, [w, h], gap) {
-    const places = [{ left: gap, wide: width - gap * 2, high: height - top - bottom - gap }, { left: panel + gap, wide: width - panel - gap * 2, high: height - top - gap }];
+  // area는 글자가 가리지 않는 곳. 고르는 판의 위와 옆 가운데 네모가 더 크게 잡히는 쪽에 두고, 글자가 서는 양옆 선(edge)을 넘지 않는다
+  fit({ width, height, top, bottom, panel, edge }, [w, h], gap) {
+    const places = [{ left: edge, wide: width - edge * 2, high: height - top - bottom - gap }, { left: panel, wide: width - panel - edge, high: height - top - gap }];
     for (const place of places) place.scale = Math.min(place.wide / w, place.high / h);
     const { left, wide, high, scale } = places[0].scale > places[1].scale ? places[0] : places[1];
     const crop = { width: Math.round(w * scale), height: Math.round(h * scale) };

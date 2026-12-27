@@ -5,6 +5,7 @@
 
 :root {
   --edge: 20px;
+  --gap: 24px; /* 나란히 선 글자 버튼 사이 */
   --hit: 44px;
   --out: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-family: Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
@@ -205,8 +206,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 
 /* 고른 것과 켜 둔 것은 진한 글자와 밑줄 하나로만 표시한다 */
 .tools { grid-area: tools; display: flex; justify-content: space-between; }
-.tabs, .corner { display: flex; align-items: center; gap: 20px; }
-.tabs { gap: 25px; }
+.tabs, .corner { display: flex; align-items: center; gap: var(--gap); }
 
 .tab {
   position: relative;
@@ -363,7 +363,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .hint { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 32px; font-size: 0.8125rem; color: var(--muted); }
 .hint .tab { font-size: 0.8125rem; min-height: 32px; text-decoration: underline; text-underline-offset: 4px; }
 .hint .tab::after { content: none; }
-.actions { display: flex; align-items: center; gap: 22px; min-height: 52px; }
+.actions { display: flex; align-items: center; gap: var(--gap); min-height: 52px; }
 .sender label { display: block; margin-top: 10px; font-size: 0.9375rem; color: var(--muted); }
 .sender input { width: 100%; max-width: 320px; height: 48px; margin-bottom: 14px; padding: 0; border: 0; border-bottom: 1.5px solid var(--ink); border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 1.25rem; font-weight: 600; outline: none; }
 .sender input::placeholder { color: var(--muted); opacity: 0.75; font-weight: 400; }
@@ -416,10 +416,9 @@ fieldset:disabled { opacity: 0.45; }
 
 /* ---- 태블릿부터는 여백을 넓힌다 */
 @media (min-width: 600px) {
-  :root { --edge: 40px; }
+  :root { --edge: 40px; --gap: 28px; }
   .top { padding-top: 20px; }
   :is(.panel, .board, .replay, .photo) { padding-bottom: 20px; }
-  .tabs, .corner { gap: 28px; }
   .tab::before { inset: 0 min(-14px, calc((100% - var(--hit)) / 2)); }
   .garage { gap: 22px; }
   .slot { flex: none; width: 116px; max-width: none; }
@@ -448,18 +447,18 @@ fieldset:disabled { opacity: 0.45; }
 
 /* 낮고 넓은 화면(가로로 든 휴대폰): 두 줄로 줄이고 옆모습은 뺀다 */
 @media (max-height: 480px) {
+  :root { --gap: 24px; }
   .top { padding-top: 4px; }
   .panel { grid-template: "name about paints go" auto "cars cars tools tools" auto / auto minmax(0, 1fr) auto auto; column-gap: 20px; padding-bottom: 4px; }
   .panel::before { --rise: 40px; }
   h2 { font-size: 1.5rem; }
   .about { align-self: center; line-height: 1.4; white-space: nowrap; overflow: hidden; }
   #car-line { margin-top: 0; font-size: 0.8125rem; text-wrap: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .quiet { padding-block: 0; font-size: 0.75rem; white-space: normal; }
+  .quiet { padding-block: 0; font-size: 0.75rem; white-space: normal; text-wrap: balance; }
   .paints { margin-left: 0; }
   .tools { gap: 28px; }
-  .tabs { gap: 25px; }
   .tab::before { inset: 0 min(-10px, calc((100% - var(--hit)) / 2)); }
-  .garage { margin-right: 0; padding-right: 0; }
+  .garage { gap: var(--gap); margin-right: 0; padding-right: 0; }
   .slot { width: auto; padding: 0; min-height: var(--hit); align-items: center; font-size: 0.9375rem; }
   .slot img { display: none; }
   .clock, .speed { font-size: 2rem; }

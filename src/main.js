@@ -190,7 +190,8 @@ function measure() {
   // 순위가 왼쪽에 기둥처럼 서면 차는 남은 오른쪽 가운데에 온다
   if (panel.width < width * 0.6) Object.assign(frame, { bottom: 24, side: panel.width / 2, slide: -panel.width / 2 });
   const maker = { photo, film }[mode()];
-  stage.resize(maker ? maker.fit({ ...frame, bottom: height - panel.top }, width < 1000 ? 16 : 24) : frame);
+  const edge = $("h1").getBoundingClientRect().left;
+  stage.resize(maker ? maker.fit({ ...frame, bottom: height - panel.top, edge }, width < 1000 ? 16 : 24) : frame);
 }
 
 function applyView(options) {
