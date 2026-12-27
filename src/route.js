@@ -3,7 +3,7 @@
 const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.round(a / TAU);
 
-export class Route {
+class Route {
   // half: 길 너비의 절반(m), count: 게이트 수, lost: 이만큼 멀어지면 길로 데려온다
   constructor(line, length, { half = 3.6, count = 8 } = {}) {
     Object.assign(this, { line, length, half });

@@ -66,6 +66,10 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   transition: --sky-line 900ms var(--out), --sky-top 520ms ease, --sky-haze 520ms ease, --sky-floor 520ms ease;
 }
 
+/* 풍경이 화면을 다 덮으면 뒤를 검게 비운다. 나뭇잎 가장자리로 하늘색이 비치지 않는다 */
+#app[data-covered="true"] { background: #000; }
+#app[data-covered="true"][data-ready="true"] .sky { visibility: hidden; transition: visibility 0s 600ms; }
+
 #app[data-dark="true"] { --back-top: #08090a; --back-haze: var(--night-haze, #0b0d0f); --back-floor: #14171a; }
 #app:is([data-dark="true"], [data-deep="true"], [data-view="interior"]) { --ink: #f5f6f6; --paper: #111315; }
 #app[data-view="interior"] { --muted: #b9bfc2; }
@@ -135,8 +139,9 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   inset: 0 0 -56px;
   z-index: -1;
   background: radial-gradient(480px 100% at 0 0, var(--cloud) 46%, transparent), radial-gradient(420px 100% at 100% 0, var(--cloud) 34%, transparent);
-  opacity: 0.62;
+  opacity: 0.72;
 }
+#app[data-wild="true"] .map path { opacity: 0.85; }
 
 h1 { grid-area: title; font-size: 1rem; font-weight: 600; }
 h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }

@@ -74,7 +74,7 @@ export class Cockpit {
 
   // 떠나기 전에 꼭 있어야 하는 것
   load() {
-    return this.drive.courseOf(this.stage.car.spec).load();
+    return this.drive.load();
   }
 
   // 한가할 때 미리 해 두는 준비

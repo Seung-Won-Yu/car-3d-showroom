@@ -26,7 +26,7 @@ const BANK = 1.05; // 산 쪽 비탈이 시작되는 자리
 const REVEAL = 1.7; // 안개가 걷히는 시간(초)
 
 // 화면에 보이는 값으로 적은 색
-export const PLACE = { light: "pass", top: "#a9c1cc", haze: "#e6e4dc", floor: "#b9beba", night: "#141b24", lamp: 0xffffff };
+const PLACE = { light: "pass", top: "#a9c1cc", haze: "#e6e4dc", floor: "#b9beba", night: "#141b24", lamp: 0xffffff };
 
 const vec = (...values) => `vec3(${values.map((v) => v.toFixed(4)).join(", ")})`;
 
@@ -116,8 +116,11 @@ const LAND_FRAGMENT = `
     side /= side.x + side.y + side.z;
     vec4 crag = texture2D(grain, world.xy * 0.15) * side.z + texture2D(grain, world.zy * 0.15) * side.x + texture2D(grain, world.xz * 0.15) * side.y;
     vec4 chip = texture2D(grain, world.xy * 0.61) * side.z + texture2D(grain, world.zy * 0.61) * side.x + grit * side.y;
-    float cleft = smoothstep(0.0, 0.09, abs(crag.a - 0.5));
-    vec3 rock = mix(vec3(0.082, 0.07, 0.056), vec3(0.235, 0.21, 0.175), crag.g * 0.55 + chip.r * 0.45) * (0.45 + 0.55 * cleft);
+    // 바위는 비스듬히 쌓인 층을 따라 패고 갈라진다
+    float ledge = world.y * 0.17 + dot(world.xz, vec2(0.021, -0.013)) + (wide.g - 0.5) * 0.16;
+    vec4 bed = texture2D(grain, vec2((world.x - world.z) * 0.03, ledge));
+    float cleft = smoothstep(0.26, 0.56, bed.g * 0.62 + chip.g * 0.38);
+    vec3 rock = mix(vec3(0.082, 0.07, 0.056), vec3(0.235, 0.21, 0.175), bed.r * 0.3 + crag.g * 0.3 + chip.r * 0.4) * (0.42 + 0.58 * cleft);
     float bare = smoothstep(0.2, 0.36, 1.0 - n.y + (wide.r - 0.5) * 0.22 + (crag.g - 0.5) * 0.2);
     vec3 color = mix(grass, rock, bare);
     color = mix(color, vec3(0.145, 0.122, 0.092) * (0.5 + grit.r), smoothstep(0.7, 1.0, land.z + (fine.g - 0.5) * 0.7) * 0.9);
@@ -281,10 +284,10 @@ const SKY_FRAGMENT = `
     float veil = texture2D(grain, high * vec2(0.035, 0.11) + time * 0.00025).b * 0.65 + texture2D(grain, high * 0.16 + 0.4).g * 0.35;
     color = mix(color, haze * 1.12 + 0.05 * (1.0 - dark), smoothstep(0.5, 0.78, veil) * smoothstep(0.02, 0.3, up) * 0.62);
     // 별
-    vec2 cell = vec2(turn * 420.0, up * 60.0);
+    vec2 cell = vec2(turn * 620.0, up * 90.0);
     vec2 dotted = fract(cell) - 0.5;
     float star = fract(sin(dot(floor(cell), vec2(12.9898, 78.233))) * 43758.5453);
-    color += vec3(0.75, 0.82, 0.95) * smoothstep(0.96, 1.0, star) * smoothstep(0.2, 0.02, length(dotted * vec2(1.0, 0.8))) * smoothstep(0.08, 0.4, up) * dark * (1.0 - smoothstep(0.45, 0.7, veil));
+    color += vec3(0.75, 0.82, 0.95) * smoothstep(0.965, 1.0, star) * smoothstep(0.17, 0.03, length(dotted * vec2(1.0, 0.8))) * smoothstep(0.08, 0.4, up) * dark * (1.0 - smoothstep(0.45, 0.7, veil));
     // 먼 산: 뒤쪽일수록 높고 흐리다
     float lift = (cameraPosition.y + 6.0) * 0.00035;
     float soft = fwidth(up);
@@ -501,9 +504,9 @@ export class Pass extends Course {
     };
     for (const [name, side] of [["left", 1], ["right", -1]]) {
       for (const [from, to] of this.rails[name]) {
-        const steps = Math.floor((to - from) / 2);
+        const steps = Math.ceil((to - from) / 2);
         for (let k = 0; k <= steps; k += 1) {
-          const i = from + k * 2;
+          const i = Math.min(from + k * 2, to);
           const { heading } = line[i % count];
           wave.forEach(([out, up], j) => {
             const [a, b] = [wave[Math.max(0, j - 1)], wave[Math.min(wave.length - 1, j + 1)]];
@@ -514,7 +517,7 @@ export class Pass extends Course {
             if (k && j) index.push(id - wave.length - 1, id - wave.length, id - 1, id - 1, id - wave.length, id);
           });
         }
-        for (let k = 0; k <= steps; k += 2) {
+        for (let k = 0; k < steps; k += 2) {
           const i = from + k * 2;
           for (const facing of [0, 1]) quad(i, (half + RAIL + 0.09) * side, -0.5, 0.11, 1.24, facing ? 0.055 : 0.0, 0, facing);
           if (k % 6 === 0) quad(i, (half + RAIL - 0.02) * side, 0.8, 0.09, 0.13, 0, 1, 1);

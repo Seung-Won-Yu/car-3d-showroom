@@ -41,14 +41,24 @@ export class Drive {
     return (this.courses[road] ??= new COURSES[road](this.stage));
   }
 
+  // 떠나기 전에 꼭 있어야 하는 것. 받아 올 풍경이 있는 코스는 셰이더까지 만들고 떠나야 걷히는 동안 끊기지 않는다
+  async load() {
+    const course = this.courseOf(this.stage.car.spec);
+    await course.load();
+    if (course.place) await this.warm(course);
+  }
+
+  warm(course) {
+    return (course.ready ??= this.stage.prepare(course.root));
+  }
+
   // 처음 출발하는 순간 끊기지 않도록 한가할 때 코스를 받아 두고, 셰이더와 유령차 모양을 만들어 둔다.
   async prepare() {
     const { stage } = this;
     const { car } = stage;
     const course = this.courseOf(car.spec);
     await course.load();
-    course.ready ??= stage.prepare(course.root);
-    await course.ready;
+    await this.warm(course);
     this.ghostReady ??= stage.prepare(this.ghost.root);
     await this.ghostReady;
     stage.renderer.initRenderTarget(stage.rear.target);
@@ -155,6 +165,11 @@ export class Drive {
   // 코스에 딸린 하늘과 바닥 색
   get place() {
     return this.course.place;
+  }
+
+  // 풍경이 화면을 다 덮었는지. 그 뒤로는 캔버스 뒤의 하늘이 필요 없다
+  get covered() {
+    return Boolean(this.course?.place) && this.course.level >= 1;
   }
 
   // 차가 받는 빛. 코스의 빛으로 바뀌는 동안 구름이 지나가듯 어두워졌다 밝아지고, 나무 그늘에서는 줄어든다

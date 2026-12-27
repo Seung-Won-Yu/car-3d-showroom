@@ -227,6 +227,9 @@ const idle = () => new Promise((resolve) => (window.requestIdleCallback ? reques
 // 데이터 절약 모드에서는 고른 차만 받는다.
 const saving = () => navigator.connection?.saveData;
 
+// 미리 받지 못했으면 달려 보기를 누를 때 다시 받으므로 여기서는 알리지 않는다
+const prepareDrive = () => cockpit.prepare().catch((error) => console.warn(error));
+
 // 한가할 때 시승 코스를 준비하고 바로 옆 차 두 대를 미리 받아 둔다. 달리는 동안에는 하지 않는다.
 async function preload() {
   const mine = spec;
@@ -234,7 +237,8 @@ async function preload() {
   await wait(1200); // 차가 굴러 들어와 서는 동안에는 다른 일을 하지 않는다
   await idle();
   if (!free()) return;
-  await cockpit.prepare();
+  if (saving() && mine.road) return; // 받아 올 풍경이 있는 길은 달려 보기를 누를 때 받는다
+  await prepareDrive();
   if (saving()) return;
   const at = cars.indexOf(mine);
   for (const car of [cars[at + 1], cars[at - 1]].filter(Boolean)) {
@@ -313,7 +317,8 @@ async function startDrive() {
   endCloseUp();
   setDoors(false);
   // 길을 아직 다 받지 못했으면 기다렸다가 떠난다. 그사이 다른 것을 고르면 그만둔다.
-  const late = setTimeout(() => mine === turn && say("길을 불러오는 중이에요"), 200);
+  const waiting = "길을 불러오는 중이에요";
+  const late = setTimeout(() => mine === turn && say(waiting), 200);
   try {
     await cockpit.load();
   } catch (error) {
@@ -323,8 +328,8 @@ async function startDrive() {
   } finally {
     clearTimeout(late);
   }
+  if (lineEl.textContent === waiting) say(spec.line);
   if (mine !== turn || !ready()) return;
-  say(spec.line);
   delete canvas.dataset.over;
   app.dataset.mode = "drive";
   cockpit.start(view === "interior");
@@ -376,7 +381,11 @@ function start() {
   view = wanted.view;
   cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat, onLost: () => leaving || cut(() => cockpit.rescue()) });
   spots = new Spots($("#spots"), stage, showSpot);
-  stage.onDraw = () => app.dataset.mode === "show" && view === "exterior" && spots.place();
+  stage.onDraw = () => {
+    const covered = String(cockpit.on && cockpit.drive.covered);
+    if (app.dataset.covered !== covered) app.dataset.covered = covered;
+    if (app.dataset.mode === "show" && view === "exterior") spots.place();
+  };
   buildChoices($("#cars"), "car", cars.map(({ id, short }) => ({ id, label: short, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
   buildChoices($("#views"), "view", VIEWS, "tab", pickView);
   check("view", view);
@@ -399,7 +408,7 @@ function start() {
   doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));
   $("#drive").addEventListener("click", startDrive);
   // 차가 뜨자마자 누르러 가면 한가할 때까지 기다리지 않고 바로 준비한다.
-  for (const type of ["pointerenter", "focus"]) $("#drive").addEventListener(type, () => ready() && !cockpit.on && cockpit.prepare());
+  for (const type of ["pointerenter", "focus"]) $("#drive").addEventListener(type, () => ready() && !cockpit.on && prepareDrive());
   new ResizeObserver(() => stage.car && measure()).observe(app);
   window.addEventListener("hashchange", () => {
     if (cockpit.on) return;
