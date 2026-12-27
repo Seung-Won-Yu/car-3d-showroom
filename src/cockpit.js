@@ -83,6 +83,10 @@ export class Cockpit {
     await this.sound.prepare(this.stage.car.spec.engine.voice);
   }
 
+  keep(specs) {
+    this.drive.keep(specs);
+  }
+
   start(cockpit) {
     this.on = true;
     this.spec = this.stage.car.spec;

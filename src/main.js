@@ -14,6 +14,7 @@ const lineEl = $("#car-line");
 const creditEl = $("#credit");
 const doorButton = $("#door");
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+const handheld = window.matchMedia("(pointer: coarse)");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const press = (button, on) => button.setAttribute("aria-pressed", String(on));
 
@@ -29,6 +30,7 @@ let spots;
 let closeUp = null; // 가까이 보고 있는 특징: { undo } 돌아갈 때 되돌릴 일
 let spec = cars[0];
 let view = "exterior";
+const chosen = new Map(); // 차마다 고른 색
 let turn = 0; // 화면을 바꿀 때마다 1씩 늘린다. 기다리는 사이 다른 것을 고르면 먼저 것은 그만둔다.
 
 const ready = () => stage.car?.spec === spec;
@@ -122,7 +124,9 @@ function tint() {
 
 function pickPaint(id) {
   if (!ready()) return;
-  stage.car.paint(spec.paints.find((paint) => paint.id === id));
+  const paint = spec.paints.find((one) => one.id === id);
+  chosen.set(spec.id, paint);
+  stage.car.paint(paint);
   stage.wake();
   writeAddress();
 }
@@ -183,6 +187,8 @@ async function pickCar(id, { first = false, paint } = {}) {
   alignCar(check("car", id).parentElement, !first);
   describe();
   buildChoices($("#paints"), "paint", spec.paints, "swatch", pickPaint);
+  if (paint) chosen.set(id, paint);
+  paint = chosen.get(id);
   check("paint", (paint ?? spec.paints[0]).id);
 
   const late = setTimeout(() => mine === turn && say("불러오는 중이에요"), first ? 0 : 260);
@@ -210,6 +216,8 @@ async function pickCar(id, { first = false, paint } = {}) {
     applyView({ snap: true });
     app.dataset.ready = "true";
     performance.mark(`car:${id}`);
+    // 휴대폰에서는 메모리가 넘치지 않게 지금 차와 옆 차만 남긴다.
+    if (handheld.matches) for (const holder of [stage, cockpit]) holder.keep([spec, ...beside(spec)]);
     preload();
   } catch (error) {
     clearTimeout(late);
@@ -223,6 +231,9 @@ async function pickCar(id, { first = false, paint } = {}) {
 }
 
 const idle = () => new Promise((resolve) => (window.requestIdleCallback ? requestIdleCallback(resolve, { timeout: 2500 }) : setTimeout(resolve, 900)));
+
+// 고르는 줄에서 바로 옆에 있는 차
+const beside = (car) => [1, -1].map((by) => cars[cars.indexOf(car) + by]).filter(Boolean);
 
 // 데이터 절약 모드에서는 고른 차만 받는다.
 const saving = () => navigator.connection?.saveData;
@@ -240,8 +251,7 @@ async function preload() {
   if (saving() && mine.road) return; // 받아 올 풍경이 있는 길은 달려 보기를 누를 때 받는다
   await prepareDrive();
   if (saving()) return;
-  const at = cars.indexOf(mine);
-  for (const car of [cars[at + 1], cars[at - 1]].filter(Boolean)) {
+  for (const car of beside(mine)) {
     await idle();
     if (!free()) return;
     await stage.load(car).catch(() => {});

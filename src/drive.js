@@ -44,6 +44,19 @@ export class Drive {
     return (this.courses[road] ??= new COURSES[road](this.stage));
   }
 
+  // 남길 차의 길만 두고 나머지는 메모리에서 내린다.
+  keep(specs) {
+    for (const [road, course] of Object.entries(this.courses)) {
+      if (!course.place || specs.some((spec) => spec.road === road)) continue;
+      delete this.courses[road];
+      const done = () => {
+        this.stage.release(course);
+        course.glass?.target.dispose();
+      };
+      Promise.resolve(course.ready ?? course.loading).then(done, () => {});
+    }
+  }
+
   // 떠나기 전에 꼭 있어야 하는 것. 받아 올 풍경이 있는 코스는 셰이더까지 만들고 떠나야 걷히는 동안 끊기지 않는다
   async load() {
     const course = this.courseOf(this.stage.car.spec);

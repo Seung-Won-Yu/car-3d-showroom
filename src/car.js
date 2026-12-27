@@ -11,6 +11,7 @@ import {
   PlaneGeometry,
   Quaternion,
   Ray,
+  RGFormat,
   ShaderChunk,
   Vector3,
   Matrix4,
@@ -211,6 +212,7 @@ export class Car {
       dress(material, { shade: material.userData.shade, sweep: painted && this.sweep, coat: painted && this.coat, masked: name === "paint_mask" });
     }
     for (const value of Object.values(material)) if (value?.isTexture) value.anisotropy = anisotropy;
+    if (material.normalMap) material.normalMap.format = RGFormat; // 셋째 값은 앞의 둘로 셈할 수 있어서 메모리를 반만 쓴다
     return material;
   }
 

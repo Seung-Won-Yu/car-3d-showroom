@@ -74,17 +74,35 @@ export class Stage {
     const car = new Car(spec, gltf.scene, floor, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
 
     // 화면에 나오기 전에 셰이더와 텍스처를 올려 두면 차가 나타나는 순간 끊기지 않는다.
-    const textures = new Set([floor]);
+    car.textures = new Set([floor]);
     for (const material of car.materials) {
-      for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+      for (const value of Object.values(material)) if (value?.isTexture) car.textures.add(value);
     }
-    for (const texture of textures) {
+    for (const texture of car.textures) {
       await nextFrame();
       this.renderer.initTexture(texture);
     }
     await nextFrame();
     await this.prepare(car.root);
     return car;
+  }
+
+  // 남길 차만 두고 나머지는 메모리에서 내린다. 다시 고르면 새로 만든다.
+  keep(specs) {
+    for (const [id, loading] of this.cars) {
+      if (specs.some((spec) => spec.id === id)) continue;
+      this.cars.delete(id);
+      loading.then((car) => this.release(car), () => {});
+    }
+  }
+
+  // 내린 것은 다시 그리지 않는다.
+  release({ root, textures }) {
+    root.traverse((node) => node.geometry?.dispose());
+    for (const texture of textures) {
+      texture.dispose();
+      texture.image.close?.();
+    }
   }
 
   // 숨겨 둔 불빛까지 셰이더를 미리 만든다.
