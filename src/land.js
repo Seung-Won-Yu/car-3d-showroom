@@ -9,6 +9,7 @@ import {
   InstancedBufferGeometry,
   LinearFilter,
   LinearMipmapLinearFilter,
+  LineSegments,
   Mesh,
   PlaneGeometry,
   RepeatWrapping,
@@ -137,6 +138,48 @@ const plantFragment = (air) => `
     gl_FragColor = vec4(seen.rgb / max(seen.a, 0.01), clamp(solid, 0.0, 1.0) * smoothstep(1.2, 3.0, far) * seen.a);
   }`;
 
+// ---- 길가에 세운 물건. paint는 색, lit은 [햇빛, 트인 정도, 재질 번호/15]
+// 재질 번호 3은 pivot을 지나는 axle을 축으로 바람에 돈다(풍차 날개)
+const THING_VERTEX = `
+  attribute vec3 _paint, _lit; varying vec3 world, turned, paint, lit; uniform vec3 pivot, axle; uniform float time;
+  vec3 spun(vec3 v) { float a = time * 1.5; return v * cos(a) + cross(axle, v) * sin(a) + axle * dot(axle, v) * (1.0 - cos(a)); }
+  void main() {
+    world = (modelMatrix * vec4(position, 1.0)).xyz; turned = normal; paint = _paint; lit = _lit;
+    if (abs(_lit.z * 15.0 - 3.0) < 0.5) { world = pivot + spun(world - pivot); turned = spun(turned); }
+    gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
+  }`;
+// dress는 재질 번호마다 색과 결을 정하는 함수. skin은 면 위의 자리(m), glow는 스스로 내는 빛
+export const thingOf = (air, dress) => `
+  varying vec3 world, turned, paint, lit;
+  ${air}
+  ${dress}
+  void main() {
+    vec3 ray = world - cameraPosition;
+    float far = length(ray);
+    ray /= far;
+    vec3 n = normalize(turned), glow = vec3(0.0), color = paint;
+    vec3 a = abs(n);
+    vec2 skin = a.y > 0.72 ? world.xz : vec2(a.x > a.z ? world.z : world.x, world.y);
+    float kind = floor(lit.z * 15.0 + 0.5), shine = 0.0;
+    dress(kind, skin, far, color, n, glow, shine);
+    float lamp = beam(world) * dark;
+    vec3 light = ambient(n) * lit.y + sunny() * max(0.0, dot(n, SUN)) * lit.x + HEAD * lamp * (0.35 + 0.65 * max(0.0, -dot(n, ray)));
+    color = color * light + glow;
+    if (shine > 0.0) {
+      vec3 back = reflect(ray, n);
+      float rim = shine * (0.25 + 0.75 * pow(1.0 - max(0.0, -dot(n, ray)), 4.0));
+      color = mix(color, mist(back) * (0.55 + 0.45 * lit.y), rim) + sunny() * pow(max(0.0, dot(back, SUN)), 60.0) * lit.x * shine * 1.6;
+    }
+    gl_FragColor = finish(color, world);
+  }`;
+
+// ---- 전깃줄과 울타리 철사. 멀어지면 옅어진다
+const WIRE_VERTEX = "varying vec3 world; void main() { world = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }";
+const wireOf = (air) => `
+  varying vec3 world;
+  ${air}
+  void main() { gl_FragColor = finish(ambient(vec3(0.0, 1.0, 0.0)) * 0.05, world) * smoothstep(120.0, 8.0, distance(world, cameraPosition)) * 0.85; }`;
+
 // ---- 하늘
 const SKY_VERTEX = "varying vec3 ray; void main() { ray = position; vec4 at = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = at.xyww; gl_Position.z *= 0.999999; }";
 
@@ -183,13 +226,14 @@ async function speckle() {
 let noise; // 네 길이 같이 쓴다
 
 export class Land extends Course {
-  // name: 길 이름이자 파일이 든 폴더, place: 화면 색과 차가 받는 빛, look: { air, land, road, sky } 셰이더, sheet: { tiles, grass }
-  constructor(stage, { name, place, shaders, sheet, opening = 1.7 }) {
+  // name: 길 이름이자 파일이 든 폴더, place: 화면 색과 차가 받는 빛, shaders: { air, land, road, sky, thing } 셰이더, sheet: { tiles, grass }
+  // 물건(things.glb)은 shaders.thing이 있는 길에서만 받는다. low는 따라가는 카메라를 낮추는 각도
+  constructor(stage, { name, place, shaders, sheet, low = 0, opening = 1.7 }) {
     super(routeOf(name));
-    Object.assign(this, { stage, name, place, shaders, sheet, opening });
+    Object.assign(this, { stage, name, place, shaders, sheet, low, opening });
     this.hilly = true;
     // ride: 차가 있는 높이, 길의 기울기, 풀을 눕히는 바람
-    Object.assign(this.look, { time: { value: 0 }, still: { value: 1 }, ride: { value: new Vector3() }, size: { value: new Vector3(2, 1.3, 4.5) }, grain: { value: null }, shadow: { value: null }, leaves: { value: null } });
+    Object.assign(this.look, { time: { value: 0 }, still: { value: 1 }, ride: { value: new Vector3() }, size: { value: new Vector3(2, 1.3, 4.5) }, grain: { value: null }, shadow: { value: null }, leaves: { value: null }, pivot: { value: new Vector3() }, axle: { value: new Vector3(0, 0, 1) } });
     this.scenery = new Group();
     this.root.add(this.scenery);
     this.makeCones({ bends: false });
@@ -205,24 +249,32 @@ export class Land extends Course {
   }
 
   // 받아 온 것으로 그릴 것들을 만드는 함수의 목록. 이어받은 쪽에서 더한다.
-  parts({ land, plan }) {
-    return [() => this.makeLand(land.scene), () => this.makeRoad(), () => this.makePlants(plan.plants), () => this.makeSky()];
+  parts({ land, things, plan }) {
+    return [
+      () => this.makeLand(land.scene),
+      () => this.makeRoad(),
+      ...(things ? [() => this.makeThings(things.scene, plan)] : []),
+      ...(plan.wires ? [() => this.makeWires(plan.wires)] : []),
+      () => this.makePlants(plan.plants),
+      () => this.makeSky(),
+    ];
   }
 
   async fetch() {
-    const { stage, look, name } = this;
+    const { stage, look, name, shaders } = this;
     const base = `${import.meta.env.BASE_URL}places/${name}/`;
     const json = fetch(`${base}plan.json`).then((answer) => {
       if (!answer.ok) throw new Error(`plan.json ${answer.status}`);
       return answer.json();
     });
-    const [land, leaves, shadow, plan] = await Promise.all([stage.gltf.loadAsync(`${base}land.glb`), stage.image(`${base}trees.webp`), stage.image(`${base}light.webp`), json]);
+    const model = (file) => stage.gltf.loadAsync(`${base}${file}.glb`);
+    const [land, things, leaves, shadow, plan] = await Promise.all([model("land"), shaders.thing && model("things"), stage.image(`${base}trees.webp`), stage.image(`${base}light.webp`), json]);
     shadow.wrapS = RepeatWrapping;
     leaves.anisotropy = 4;
     look.shadow.value = shadow;
     look.leaves.value = leaves;
     this.readShade(shadow.image);
-    return { land, plan, textures: [shadow, leaves] };
+    return { land, things, plan, textures: [shadow, leaves] };
   }
 
   async build() {
@@ -268,15 +320,34 @@ export class Land extends Course {
     return new ShaderMaterial({ uniforms: this.look, vertexShader, fragmentShader, toneMapped: false, ...more });
   }
 
-  makeLand(scene) {
-    let land;
+  baked(scene, vertexShader, fragmentShader, order) {
+    let node;
     scene.updateMatrixWorld(true);
-    scene.traverse((node) => (node.isMesh ? (land = node) : null));
-    const mesh = new Mesh(land.geometry, this.shader(LAND_VERTEX, this.shaders.land));
+    scene.traverse((part) => (part.isMesh ? (node = part) : null));
+    const mesh = new Mesh(node.geometry, this.shader(vertexShader, fragmentShader));
     mesh.matrixAutoUpdate = false;
-    mesh.matrix.copy(land.matrixWorld); // 자리를 정수로 줄여 적은 만큼 다시 키운다
-    mesh.renderOrder = 2;
+    mesh.matrix.copy(node.matrixWorld); // 자리를 정수로 줄여 적은 만큼 다시 키운다
+    mesh.renderOrder = order;
     return mesh;
+  }
+
+  makeLand(scene) {
+    return this.baked(scene, LAND_VERTEX, this.shaders.land, 2);
+  }
+
+  makeThings(scene, { pivot }) {
+    if (pivot) {
+      this.look.pivot.value.fromArray(pivot);
+      this.look.axle.value.fromArray(pivot, 3);
+    }
+    return this.baked(scene, THING_VERTEX, this.shaders.thing, 0);
+  }
+
+  // 두 점씩 [x, y, z](1/50m 단위)
+  makeWires(rows) {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(Float32Array.from(rows, (v) => v / 50), 3));
+    return new LineSegments(geometry, this.shader(WIRE_VERTEX, wireOf(this.shaders.air), { transparent: true, premultipliedAlpha: true, depthWrite: false }));
   }
 
   makeRoad() {

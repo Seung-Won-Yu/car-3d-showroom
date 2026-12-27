@@ -144,7 +144,7 @@ class Ground:
             t = dx * to[0] + dz * to[1]
             side = np.abs(dx * to[1] - dz * to[0])
             up = (y[i] + climb * t - py) / tall
-            if form == "round":
+            if form != "cone":
                 crown = 1 - ((up - 0.6) / 0.4) ** 2
                 girth = wide * np.sqrt(np.clip(crown, 0, 1))
             else:
@@ -152,6 +152,8 @@ class Ground:
             chord = np.sqrt(np.clip(girth ** 2 - side ** 2, 0, None))
             # 잎 사이로 새는 빛
             leak = 0.6 + 0.9 * (self.value((x[i] + px) * 2.3, (z[i] + pz) * 2.3 + up * 9) + 0.5)
+            if form == "bare":  # 잎이 없는 가지
+                chord = chord * 0.3
             trunk = 1.5 * (side < 0.012 * tall) * (up > 0) * (up < 0.3)
             clear[i] += np.where(t > 0.3, chord * leak * 1.15 + trunk, 0)
         level *= np.exp(-clear)
@@ -214,7 +216,7 @@ class Ground:
         last = offsets[-1]
         y[band:] -= 2.4 * (1 - smooth(away[band:], last - 8, last - 1.5)) + 0.12
         faces = faces[(y[faces] > low).any(1)]
-        faces = faces[~((faces >= band).all(1) & (away[faces] < 9).all(1))]  # 띠 아래에 숨는 면
+        faces = faces[~((faces >= band).all(1) & (away[faces] < last - 10).all(1))]  # 띠 아래에 숨는 면
         used, faces = np.unique(faces, return_inverse=True)
         faces = faces.reshape(-1, 3)
         x, y, z, ground, away = (a[used] for a in (x, y, z, ground, away))

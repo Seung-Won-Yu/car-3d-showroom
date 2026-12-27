@@ -55,6 +55,7 @@ export class Course {
     this.gates = route.gates;
     this.level = 0;
     this.opening = 0.7; // 길이 나타나는 데 걸리는 시간(초)
+    this.low = 0; // 따라가는 카메라를 이만큼 낮춰(라디안) 지평선이 보이게 한다
     this.beat = 0;
     // 길과 풍경의 셰이더가 같이 쓰는 값
     this.look = { level: { value: 0 }, dark: { value: 0 }, goal: { value: 0 }, beat: { value: 0 }, lap: { value: route.length }, car: { value: new Vector4(0, 0, 0, 1) } };

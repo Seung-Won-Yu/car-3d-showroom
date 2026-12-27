@@ -70,6 +70,7 @@ export const cars = [
     doorAngle: deg(62),
     paints: [paints.orange, paints.yellow, paints.red, paints.white, paints.black],
     place: { light: "dusk", top: "#a9c0c9", haze: "#efe2cf", floor: "#b3a08d", night: "#1f150e", lamp: 0xffb367 },
+    road: "dust",
     drive: { feel: "묵직하고 뒤가 잘 흘러요.", pull: 7, stop: 9, top: 32, grip: 9.6, loose: 0.34, quick: 2, soft: 1.9 },
     engine: { voice: "v8", gears: [11, 18, 26, 35], idle: 750, redline: 5600 },
     spots: [

@@ -1,5 +1,6 @@
 // 시승: 차를 움직이는 물리, 따라가는 카메라, 한 바퀴 기록.
 import { Quaternion, Vector3 } from "three";
+import { Dust } from "./dust.js";
 import { Engine } from "./engine.js";
 import { Ghost, Trail } from "./ghost.js";
 import { clamp, ease, mix, smooth, spring, wrap } from "./motion.js";
@@ -15,7 +16,7 @@ const MISSED = 3; // 지나친 게이트 하나에 더하는 시간. 질러가�
 const OFF = 0.7; // 길 끝에서 이만큼 벗어나면 길 밖이다(m)
 const LOST = 32; // 이만큼 멀어지면 길로 데려온다
 const GRAVITY = 9.81;
-const COURSES = { yard: Yard, pass: Pass };
+const COURSES = { yard: Yard, pass: Pass, dust: Dust };
 const ROUGH = { pace: 9, drag: 1.3, grip: 0.62 }; // 길 밖: 이 속도까지는 갈 수 있고, 그 위로는 속도가 빠르게 준다
 
 const X = new Vector3(1, 0, 0);
@@ -423,7 +424,7 @@ export class Drive {
     const long = this.car.spec.size[2];
     const goal = {
       az: now.az + wrap(this.lookAz - now.az),
-      pol: (tall ? 1.24 : 1.31) + Math.atan(this.climb) * 0.9,
+      pol: (tall ? 1.24 : 1.31) + this.course.low + Math.atan(this.climb) * 0.9,
       dist: long * (tall ? 1.95 : 1.9) + pace * 0.5,
       y: 0.95,
       fov: (tall ? 58 : 40) + pace * 9,

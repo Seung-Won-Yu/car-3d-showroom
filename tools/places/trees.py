@@ -1,5 +1,5 @@
-"""산길에 심을 나무와 억새를 만들어 그림 한 장(trees.webp)으로 찍는다.
-사용: Blender -b --factory-startup --python tools/places/trees.py -- 저장할폴더
+"""길가에 심을 나무와 풀을 만들어 그림 한 장(trees.webp)으로 찍는다.
+사용: Blender -b --factory-startup --python tools/places/trees.py -- 저장할폴더 길이름
 가지와 잎을 하나하나 만든 모델을 옆에서 찍으므로, 화면에서는 네모 한 장으로도 숲처럼 보인다."""
 import math
 import os
@@ -8,7 +8,7 @@ import sys
 import bpy
 import numpy as np
 
-OUT = sys.argv[sys.argv.index("--") + 1]
+OUT, PLACE = sys.argv[sys.argv.index("--") + 1:][:2]
 WORK = bpy.app.tempdir
 TAU = math.tau
 UP = np.array([0.0, 0.0, 1.0])
@@ -34,11 +34,11 @@ class Leaves:
         self.corners.append(np.stack([at - side, at + side, tip], 1))
         self.colors.append(np.repeat(np.clip(color, 0, 1)[:, None], 3, 1))
 
-    # 점들을 잇는 가지. 끝으로 갈수록 가늘다
-    def stem(self, points, thick, color):
+    # 점들을 잇는 가지. 끝으로 갈수록 가늘다. tail은 끝의 굵기 비율
+    def stem(self, points, thick, color, tail=0.15):
         points = np.asarray(points, float)
         for k, (a, b) in enumerate(zip(points[:-1], points[1:])):
-            r0, r1 = (thick * (1 - 0.85 * j / (len(points) - 1)) for j in (k, k + 1))
+            r0, r1 = (thick * (1 - (1 - tail) * j / (len(points) - 1)) for j in (k, k + 1))
             way = unit(b - a)
             x = unit(np.cross(way, [0.3, 0.9, 0.2]))
             y = np.cross(way, x)
@@ -175,18 +175,120 @@ def scrub(seed):
     return leaves.build()
 
 
+# 갈라지며 뻗는 가지. 끝자리와 그 방향을 ends에 모은다
+def bough(leaves, at, way, long, thick, depth, bark, ends, *, spread=0.6, lift=0.25, shrink=0.72, forks=(2, 3)):
+    rng = leaves.rng
+    way = unit(way)
+    drift = rng.normal(0, 0.16, 3)
+    s = np.linspace(0, 1, 6)[:, None]
+    path = at + way * long * s + drift * long * s ** 2 + UP * lift * long * s ** 2 * 0.5
+    leaves.stem(path, thick, np.array(bark) * rng.uniform(0.85, 1.1), 0.62 if depth else 0.2)
+    tip, onward = path[-1], unit(path[-1] - path[-2])
+    if depth == 0:
+        ends.append((tip, onward))
+        return
+    if depth <= 2:
+        ends.append(((path[2] + path[3]) / 2, onward))
+    for _ in range(rng.integers(forks[0], forks[1] + 1)):
+        bough(leaves, tip, onward + rng.normal(0, spread, 3) + UP * lift * 0.6, long * shrink * rng.uniform(0.8, 1.15), thick * 0.62, depth - 1, bark, ends, spread=spread, lift=lift, shrink=shrink, forks=forks)
+
+
+# 잎 뭉치를 가지 끝에 단 나무. hang이면 잎이 아래로 늘어진다. flat이면 층이 진 납작한 뭉치가 된다
+def crowned(seed, *, start, bark, colors, thick=0.018, first=0.24, depth=4, trunks=1, each=150, clump=0.045, leaf=(0.02, 0.006), hang=0.0, flat=1.0, half=0.3, **more):
+    leaves = Leaves(seed)
+    rng = leaves.rng
+    ends = []
+    for k in range(trunks):
+        way = UP + np.append(rng.normal(0, 0.1 if trunks == 1 else 0.38, 2), 0)
+        foot = np.append(rng.normal(0, 0.004 if trunks == 1 else 0.02, 2), 0)
+        low = foot + unit(way) * start
+        if start > 0:
+            leaves.stem([foot, (foot + low) / 2 + np.append(rng.normal(0, 0.01, 2), 0), low], thick * 1.3, bark, 0.77)
+        bough(leaves, low, way, first, thick, depth, bark, ends, **more)
+    colors = np.array(colors)
+    if each:
+        for tip, way in ends:
+            n = int(each * rng.uniform(0.5, 1.3))
+            at = tip + rng.normal(size=(n, 3)) * clump * [1, 1, flat] + way * clump * 0.4
+            tint = colors[rng.integers(len(colors))] * rng.uniform(0.75, 1.25)
+            shade = 0.72 + 0.4 * np.clip((at[:, 2] - tip[2]) / clump / max(flat, 0.3) * 0.5 + 0.5, 0, 1)
+            leaves.add(at, rng.normal(size=(n, 3)) + [0, 0, -hang], leaf[0] * rng.uniform(0.6, 1.4, n), leaf[1], tint * (shade * rng.uniform(0.75, 1.25, n))[:, None])
+    # 그림에 꽉 차게 키를 맞추고, 한쪽으로 기운 만큼 밑동을 지나는 줄로 당겨 세운다. half는 그림 너비의 절반
+    all_ = np.concatenate([c.reshape(-1, 3) for c in leaves.corners])
+    high = all_[:, 2].max() / 0.985
+    lean = (all_[:, 0] * all_[:, 2]).sum() / (all_[:, 2] ** 2).sum()
+    wide = np.abs(all_[:, 0] - lean * all_[:, 2]).max() / high
+    for c in leaves.corners:
+        c[..., 0] -= lean * c[..., 2]
+        c /= high
+        c[..., 0] *= min(1, half * 0.98 / wide)
+    return leaves.build()
+
+
+# 둥글게 퍼진 가시 풀 한 포기
+def tussock(seed, tints, *, count=1500, wide=0.42, high=0.62, droop=0.35, blade=0.0038):
+    leaves = Leaves(seed)
+    rng = leaves.rng
+    tints = np.array(tints)
+    for _ in range(count):
+        foot = np.append(rng.normal(0, wide * 0.2, 2), 0)
+        way = np.append(rng.normal(0, 0.62, 2), 1)
+        long = rng.uniform(0.4, 1) * high
+        s = np.linspace(0, 1, 5)[:, None]
+        path = foot + unit(way) * long * s + np.append(way[:2] * 0.25, -droop) * long * s ** 2.2
+        leaves.stem(np.maximum(path, [-9, -9, 0]), blade, tints[rng.integers(len(tints))] * rng.uniform(0.55, 1.3))
+    return leaves.build()
+
+
+# 낮은 덤불. 꽃 색을 주면 둥근 꽃송이를 단다
+def bush(seed, tints, *, wide=0.4, high=0.6, clumps=90, each=240, leaf=(0.022, 0.013), blooms=(), count=0):
+    leaves = Leaves(seed)
+    rng = leaves.rng
+    tints = np.array(tints)
+    for _ in range(clumps):
+        way = unit(rng.normal(size=3) * [1, 1, 0.8])
+        r = rng.uniform(0.35, 1) ** 0.5
+        middle = np.array([way[0] * r * wide, way[1] * r * wide * 0.7, high * (0.42 + 0.5 * way[2] * r)])
+        if middle[2] < 0.03:
+            continue
+        leaves.stem([[middle[0] * 0.2, middle[1] * 0.2, 0], middle * [0.7, 0.7, 0.6], middle], 0.004, (0.09, 0.07, 0.05))
+        at = middle + rng.normal(size=(each, 3)) * [0.05, 0.05, 0.04]
+        tint = tints[rng.integers(len(tints))] * rng.uniform(0.7, 1.25)
+        leaves.add(np.maximum(at, [-9, -9, 0.004]), rng.normal(size=(each, 3)) + [0, 0, 0.5], leaf[0] * rng.uniform(0.6, 1.4, each), leaf[1], tint * rng.uniform(0.65, 1.3, (each, 1)))
+    for _ in range(count):
+        way = unit(rng.normal(size=3) * [1, 1, 0.9] + [0, -0.7, 0.3])
+        middle = np.array([way[0] * wide * 1.04, way[1] * wide * 0.8, max(0.1, high * (0.42 + 0.54 * way[2]))])
+        tint = np.array(blooms)[rng.integers(len(blooms))] * rng.uniform(0.8, 1.15)
+        out = unit(rng.normal(size=(260, 3)))
+        leaves.add(middle + out * 0.046, out + rng.normal(0, 0.7, (260, 3)), 0.016, 0.015, tint * rng.uniform(0.75, 1.2, (260, 1)))
+    return leaves.build()
+
+
 PINE = dict(inner=(0.012, 0.018, 0.012), outer=(0.075, 0.1, 0.045))
 FIR = dict(inner=(0.011, 0.018, 0.014), outer=(0.055, 0.085, 0.052))
 LARCH = dict(inner=(0.13, 0.066, 0.016), outer=(0.56, 0.31, 0.07))
-# (너비, 높이, 만든 것). 그림은 왼쪽부터 놓고, 마지막 두 칸은 위아래로 쌓는다.
-TILES = [
-    (384, 1024, lambda: conifer(3, reach=0.2, start=0.1, whorls=44, dense=170, sag=0.42, **FIR)),
-    (384, 1024, lambda: conifer(8, reach=0.185, start=0.2, whorls=34, dense=150, sag=0.2, **PINE)),
-    (384, 1024, lambda: conifer(21, reach=0.18, start=0.14, whorls=36, dense=105, sag=0.3, needle=0.02, **LARCH)),
-    (512, 1024, lambda: broadleaf(5, [(0.36, 0.085, 0.02), (0.44, 0.16, 0.03), (0.25, 0.06, 0.02), (0.46, 0.25, 0.05)])),
-    (384, 512, lambda: silvergrass(11)),
-    (384, 512, lambda: scrub(13)),
-]
+GUM = [(0.16, 0.175, 0.07), (0.2, 0.2, 0.09), (0.12, 0.145, 0.06)]
+MULGA = [(0.13, 0.135, 0.085), (0.17, 0.16, 0.1), (0.1, 0.11, 0.07)]
+# 길마다 [왼쪽, 아래, 너비, 높이, 만드는 것]. 차례와 자리는 그 길의 src 파일에 있는 SHEET와 같다
+SHEETS = {
+    "pass": [
+        (0, 0, 384, 1024, lambda: conifer(3, reach=0.2, start=0.1, whorls=44, dense=170, sag=0.42, **FIR)),
+        (384, 0, 384, 1024, lambda: conifer(8, reach=0.185, start=0.2, whorls=34, dense=150, sag=0.2, **PINE)),
+        (768, 0, 384, 1024, lambda: conifer(21, reach=0.18, start=0.14, whorls=36, dense=105, sag=0.3, needle=0.02, **LARCH)),
+        (1152, 0, 512, 1024, lambda: broadleaf(5, [(0.36, 0.085, 0.02), (0.44, 0.16, 0.03), (0.25, 0.06, 0.02), (0.46, 0.25, 0.05)])),
+        (1664, 512, 384, 512, lambda: silvergrass(11)),
+        (1664, 0, 384, 512, lambda: scrub(13)),
+    ],
+    # 유칼립투스, 말라 죽은 나무, 아카시아, 덤불, 가시 풀
+    "dust": [
+        (0, 0, 640, 1024, lambda: crowned(6, start=0.14, first=0.2, depth=5, thick=0.017, bark=(0.6, 0.55, 0.47), colors=GUM, each=120, clump=0.026, leaf=(0.021, 0.0045), hang=1.0, spread=0.52, lift=0.24, half=0.312)),
+        (640, 0, 448, 1024, lambda: crowned(31, start=0.12, first=0.24, depth=5, thick=0.019, bark=(0.2, 0.165, 0.135), colors=GUM, each=0, spread=0.6, lift=0.2, shrink=0.7, half=0.218)),
+        (1088, 0, 448, 512, lambda: crowned(14, start=0.0, first=0.3, depth=4, trunks=5, thick=0.014, bark=(0.13, 0.1, 0.08), colors=MULGA, each=110, clump=0.045, flat=0.6, leaf=(0.026, 0.0045), hang=-0.4, spread=0.46, lift=0.08, half=0.437)),
+        (1088, 512, 448, 512, lambda: bush(9, [(0.2, 0.2, 0.14), (0.26, 0.24, 0.17), (0.15, 0.16, 0.1)], wide=0.33, high=0.8)),
+        (1536, 512, 512, 512, lambda: tussock(12, [(0.42, 0.33, 0.15), (0.34, 0.3, 0.14), (0.52, 0.41, 0.2), (0.24, 0.24, 0.11)], wide=0.44, high=0.8)),
+        (1536, 0, 512, 512, lambda: tussock(17, [(0.6, 0.47, 0.24), (0.5, 0.38, 0.18), (0.66, 0.54, 0.31)], count=420, wide=0.5, high=0.95, droop=0.2, blade=0.003)),
+    ],
+}
 
 
 def setup():
@@ -266,13 +368,8 @@ def spread(pixels):
 
 scene, camera, skin = setup()
 sheet = np.zeros((1024, 2048, 4), np.float32)
-x = 0
-for k, (wide, high, make) in enumerate(TILES):
-    tile = spread(shoot(scene, camera, skin, wide, high, make()))
-    low = 0 if k != 4 else 512
-    sheet[low:low + high, x:x + wide] = tile
-    if k != 4:
-        x += wide
+for x, low, wide, high, make in SHEETS[PLACE]:
+    sheet[low:low + high, x:x + wide] = spread(shoot(scene, camera, skin, wide, high, make()))
 image = bpy.data.images.new("trees", 2048, 1024, alpha=True)
 image.alpha_mode = "CHANNEL_PACKED"
 image.pixels.foreach_set(sheet.ravel())
