@@ -4,16 +4,14 @@ import {
   BufferGeometry,
   DataTexture,
   DoubleSide,
-  InstancedBufferAttribute,
-  InstancedBufferGeometry,
   LinearFilter,
   Mesh,
   PlaneGeometry,
   Vector3,
 } from "three";
 import { PAINT } from "./course.js";
-import { Glass, LAYER, reflectOf } from "./glass.js";
-import { ACROSS, airOf, CAST, Land, thingOf } from "./land.js";
+import { Glass, reflectOf, seen } from "./glass.js";
+import { ACROSS, airOf, CAST, Land, repeat, thingOf } from "./land.js";
 import { clamp, ease, mix, smooth } from "./motion.js";
 import { routeOf } from "./route.js";
 
@@ -380,17 +378,11 @@ export class Coast extends Land {
     super(stage, { name: "coast", low: 0.06, place: PLACE, shaders: { air: AIR, land: LAND, road: ROAD, sky: SKY, thing: THING }, sheet: SHEET });
     Object.assign(this.look, { lampsAt: { value: null }, wet: { value: 1 }, beacon: { value: new Vector3() } });
     this.glass = new Glass(this.look, SEA);
-    this.lit = 0;
   }
 
   parts(got) {
     const { plan } = got;
     this.look.lampsAt.value = this.pools(plan.lamps);
-    const seen = (make) => () => {
-      const mesh = make();
-      mesh.layers.enable(LAYER);
-      return mesh;
-    };
     const [land, road, things, wires, plants, sky] = super.parts(got);
     return [seen(land), road, seen(things), wires, plants, seen(sky), () => this.makeSea(plan.depth), seen(() => this.makeHalos(plan.halos)), () => this.makeRay(plan.light), () => this.makeGulls()];
   }
@@ -448,13 +440,10 @@ export class Coast extends Land {
   }
 
   makeHalos(rows) {
-    const geometry = new InstancedBufferGeometry();
-    const sheet = new PlaneGeometry(1, 1);
-    geometry.setAttribute("position", sheet.attributes.position);
-    geometry.setIndex(sheet.index);
-    geometry.setAttribute("spot", new InstancedBufferAttribute(Float32Array.from(rows.flatMap((row) => row.slice(0, 3))), 3));
-    geometry.setAttribute("trait", new InstancedBufferAttribute(Float32Array.from(rows.flatMap((row) => row.slice(3))), 2));
-    geometry.instanceCount = rows.length;
+    const geometry = repeat(new PlaneGeometry(1, 1), rows.length, {
+      spot: Float32Array.from(rows.flatMap((row) => row.slice(0, 3))),
+      trait: Float32Array.from(rows.flatMap((row) => row.slice(3))),
+    });
     const mesh = new Mesh(geometry, this.shader(HALO_VERTEX, HALO, ADDED));
     mesh.renderOrder = 11;
     return mesh;
@@ -476,24 +465,17 @@ export class Coast extends Land {
     const wing = [[0, 0.16], [0, -0.2], [0.42, 0.14], [0.45, -0.08], [1, -0.06], [0, 0.34], [0, -0.42]];
     const points = [...wing, ...wing.map(([x, z]) => [-x, z])].flatMap(([x, z]) => [x, 0, z]);
     const faces = [0, 1, 2, 2, 1, 3, 2, 3, 4];
-    const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
-    geometry.setIndex([...faces, ...faces.map((i) => i + 7)]);
+    const bird = new BufferGeometry();
+    bird.setAttribute("position", new BufferAttribute(new Float32Array(points), 3));
+    bird.setIndex([...faces, ...faces.map((i) => i + 7)]);
     const count = 15;
     const some = (i, k) => (Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1;
     const fly = Array.from({ length: count }, (_, i) => [Math.abs(some(i, 1)), Math.abs(some(i, 2)), Math.abs(some(i, 3)), (0.16 + Math.abs(some(i, 4)) * 0.12) * (i % 3 ? 1 : -1)]).flat();
-    geometry.setAttribute("fly", new InstancedBufferAttribute(new Float32Array(fly), 4));
-    geometry.instanceCount = count;
-    return new Mesh(geometry, this.shader(GULL_VERTEX, GULL, { side: DoubleSide }));
+    return new Mesh(repeat(bird, count, { fly: new Float32Array(fly) }), this.shader(GULL_VERTEX, GULL, { side: DoubleSide }));
   }
 
   wall() {
     return WALL - 0.15;
-  }
-
-  // 가로등 아래를 지나는 정도
-  glow() {
-    return this.lit;
   }
 
   // 언덕 위에서는 물이 멀어 비친 모습이 보이지 않으므로 그리지 않는다

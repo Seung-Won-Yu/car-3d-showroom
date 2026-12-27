@@ -2,7 +2,14 @@
 import { LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, SRGBColorSpace, Vector2, Vector4, WebGLRenderTarget } from "three";
 
 const SHARE = 0.3; // 화면에 견준 그림의 크기
-export const LAYER = 1; // 면에 비칠 것들이 든 층
+const LAYER = 1; // 면에 비칠 것들이 든 층
+
+// 만든 것이 면에도 비치게 한다
+export const seen = (make) => () => {
+  const mesh = make();
+  mesh.layers.enable(LAYER);
+  return mesh;
+};
 
 // 높이 level인 면의 world에 비친 빛. rough가 클수록 위아래로 길게 번진다
 export const reflectOf = (level = 0) => `
@@ -32,6 +39,7 @@ export class Glass {
     this.flip = new Matrix4().makeScale(1, -1, 1).setPosition(0, level * 2, 0);
     this.plane = new Plane();
     this.cut = new Vector4();
+    this.far = new Vector4();
     this.camera = new PerspectiveCamera();
     this.camera.layers.set(LAYER);
     this.camera.matrixAutoUpdate = false;
@@ -46,11 +54,11 @@ export class Glass {
 
   // 면 아래에 잠긴 것이 비치지 않게 가까운 쪽 경계를 면에 맞춘다(Lengyel의 비스듬한 절두체)
   clip() {
-    const { camera, plane, cut, level } = this;
+    const { camera, plane, cut, far, level } = this;
     const m = camera.projectionMatrix.elements;
     plane.setComponents(0, 1, 0, 0.02 - level).applyMatrix4(camera.matrixWorldInverse);
     cut.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
-    const far = new Vector4((Math.sign(cut.x) + m[8]) / m[0], (Math.sign(cut.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14]);
+    far.set((Math.sign(cut.x) + m[8]) / m[0], (Math.sign(cut.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14]);
     cut.multiplyScalar(2 / cut.dot(far));
     [m[2], m[6], m[10], m[14]] = [cut.x, cut.y, cut.z + 1, cut.w];
   }

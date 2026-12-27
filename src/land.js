@@ -56,6 +56,16 @@ export const airOf = ({ sun, mist, veil, light, reach = 330, lamps = "float lamp
   }
   ${light}`;
 
+// 한 모양을 count번 그린다. each는 하나하나에 붙는 값 { 이름: Float32Array }
+export function repeat(shape, count, each) {
+  const geometry = new InstancedBufferGeometry();
+  for (const name of ["position", "normal"]) if (shape.attributes[name]) geometry.setAttribute(name, shape.attributes[name]);
+  geometry.setIndex(shape.index);
+  for (const [name, values] of Object.entries(each)) geometry.setAttribute(name, new InstancedBufferAttribute(values, values.length / count));
+  geometry.instanceCount = count;
+  return geometry;
+}
+
 // 땅에 붙은 것들(그림자, 타이어 자국, 불빛)이 길에 파묻히지 않게 땅의 깊이만 조금 뒤로 민다.
 export const SINK = `
   vec4 sink(vec4 eye) {
@@ -236,6 +246,7 @@ export class Land extends Course {
     super(routeOf(name));
     Object.assign(this, { stage, name, place, shaders, sheet, low, opening });
     this.hilly = true;
+    this.lit = 0; // 불빛 아래를 지나는 정도
     // ride: 차가 있는 높이, 길의 기울기, 풀을 눕히는 바람
     Object.assign(this.look, { time: { value: 0 }, still: { value: 1 }, ride: { value: new Vector3() }, size: { value: new Vector3(2, 1.3, 4.5) }, grain: { value: null }, shadow: { value: null }, leaves: { value: null }, pivot: { value: new Vector3() }, axle: { value: new Vector3(0, 0, 1) } });
     this.scenery = new Group();
@@ -296,6 +307,7 @@ export class Land extends Course {
       await rest();
       this.stage.renderer.initTexture(texture);
     }
+    this.textures = Object.values(this.look).map(({ value }) => value).filter((value) => value?.isTexture && value !== grain);
   }
 
   // 차가 나무 그늘을 지나는지 알 수 있게 그림자 그림을 숫자로도 읽어 둔다.
@@ -394,13 +406,7 @@ export class Land extends Course {
       place.set([x / 20, y / 20, z / 20, tall / 10], i * 4);
       trait.set([kind, sun / 50, (Math.abs(x * 7 + z * 13) % 100) / 100], i * 3);
     }
-    const geometry = new InstancedBufferGeometry();
-    const sheet = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    geometry.setAttribute("position", sheet.attributes.position);
-    geometry.setIndex(sheet.index);
-    geometry.setAttribute("place", new InstancedBufferAttribute(place, 4));
-    geometry.setAttribute("trait", new InstancedBufferAttribute(trait, 3));
-    geometry.instanceCount = count;
+    const geometry = repeat(new PlaneGeometry(1, 1).translate(0, 0.5, 0), count, { place, trait });
     const tiles = { value: this.sheet.tiles.flatMap(([x, y, w, h]) => [x / 2048, y / 1024, w / 2048, h / 1024]) };
     // 잎 가장자리를 매끈하게 하되 캔버스의 투명도는 건드리지 않는다
     const material = this.shader(plantVertex(this.sheet), plantFragment(this.shaders.air), {
@@ -426,11 +432,12 @@ export class Land extends Course {
   // ---- 달리는 동안
 
   wear({ size }) {
+    this.body = size;
     this.look.size.value.set(...size);
   }
 
   glow() {
-    return 0;
+    return this.lit;
   }
 
   // 길 가운데에서 그쪽 벽까지의 거리. 벽이 없으면 Infinity

@@ -1,7 +1,7 @@
 // 황무지: 해가 기울 무렵 붉은 흙 위로 곧게 난 낡은 포장길. 팰컨이 달린다.
-import { BoxGeometry, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Vector3 } from "three";
+import { BoxGeometry, DoubleSide, Mesh, Vector3 } from "three";
 import { PAINT } from "./course.js";
-import { ACROSS, airOf, CAST, Land, thingOf } from "./land.js";
+import { ACROSS, airOf, CAST, Land, repeat, thingOf } from "./land.js";
 import { smooth } from "./motion.js";
 import { Plume } from "./plume.js";
 import { routeOf } from "./route.js";
@@ -249,17 +249,7 @@ export class Dust extends Land {
       for (const side of [1, -1]) roots.push(x + Math.cos(heading) * POST.side * side, y - 0.06, z - Math.sin(heading) * POST.side * side, heading);
     }
     const box = new BoxGeometry(0.1, 1.02, 0.025).translate(0, 0.51, 0);
-    const geometry = new InstancedBufferGeometry();
-    for (const name of ["position", "normal"]) geometry.setAttribute(name, box.attributes[name]);
-    geometry.setIndex(box.index);
-    geometry.setAttribute("root", new InstancedBufferAttribute(new Float32Array(roots), 4));
-    geometry.instanceCount = roots.length / 4;
-    return new Mesh(geometry, this.shader(POST_VERTEX, POST_FRAGMENT, { side: DoubleSide }));
-  }
-
-  wear(spec) {
-    super.wear(spec);
-    this.body = spec.size;
+    return new Mesh(repeat(box, count * 2, { root: new Float32Array(roots) }), this.shader(POST_VERTEX, POST_FRAGMENT, { side: DoubleSide }));
   }
 
   // 길섶의 흙둑에서 막힌다

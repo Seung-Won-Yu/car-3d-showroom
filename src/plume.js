@@ -1,5 +1,6 @@
 // 흙먼지: 뒷바퀴에서 피어올라 뒤로 흩어진다. 햇빛을 등지면 환하게 빛난다.
-import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, StreamDrawUsage } from "three";
+import { Mesh, PlaneGeometry, ShaderMaterial, StreamDrawUsage } from "three";
+import { repeat } from "./land.js";
 import { clamp, smooth } from "./motion.js";
 
 const COUNT = 200;
@@ -36,15 +37,9 @@ const fragment = (air, color) => `
 
 export class Plume {
   constructor(look, air, color) {
-    const geometry = new InstancedBufferGeometry();
-    const sheet = new PlaneGeometry(1, 1);
-    geometry.setAttribute("position", sheet.attributes.position);
-    geometry.setIndex(sheet.index);
-    this.born = new InstancedBufferAttribute(new Float32Array(COUNT * 4).fill(-99), 4).setUsage(StreamDrawUsage);
-    this.push = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4).setUsage(StreamDrawUsage);
-    geometry.setAttribute("born", this.born);
-    geometry.setAttribute("push", this.push);
-    geometry.instanceCount = COUNT;
+    const geometry = repeat(new PlaneGeometry(1, 1), COUNT, { born: new Float32Array(COUNT * 4).fill(-99), push: new Float32Array(COUNT * 4) });
+    this.born = geometry.attributes.born.setUsage(StreamDrawUsage);
+    this.push = geometry.attributes.push.setUsage(StreamDrawUsage);
     this.mesh = new Mesh(geometry, new ShaderMaterial({ uniforms: look, vertexShader: VERTEX, fragmentShader: fragment(air, color), transparent: true, premultipliedAlpha: true, depthWrite: false, toneMapped: false }));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 4;

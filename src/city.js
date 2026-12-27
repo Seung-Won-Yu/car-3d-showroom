@@ -1,8 +1,8 @@
 // 비 갠 도심: 해가 막 진 거리. 젖은 길에 간판과 창 불빛이 번진다. N 비전 74가 달린다.
-import { BoxGeometry, CanvasTexture, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, Vector3 } from "three";
+import { BoxGeometry, CanvasTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh, PlaneGeometry, Vector3 } from "three";
 import { PAINT } from "./course.js";
-import { Glass, LAYER, reflectOf } from "./glass.js";
-import { ACROSS, airOf, Land, thingOf, vec } from "./land.js";
+import { Glass, reflectOf, seen } from "./glass.js";
+import { ACROSS, airOf, Land, repeat, thingOf, vec } from "./land.js";
 import { ease, mix, smooth } from "./motion.js";
 import { Plume } from "./plume.js";
 import { routeOf } from "./route.js";
@@ -492,19 +492,16 @@ function lettering() {
 
 // 숫자 목록을 한 벌마다 붙는 값으로 나눈다. parts는 [이름, 값마다 나눌 수]
 function instanced(shape, rows, parts) {
-  const geometry = new InstancedBufferGeometry();
-  for (const name of ["position", "normal"]) if (shape.attributes[name]) geometry.setAttribute(name, shape.attributes[name]);
-  geometry.setIndex(shape.index);
   const wide = parts.reduce((sum, [, units]) => sum + units.length, 0);
   const count = rows.length / wide;
+  const each = {};
   let from = 0;
   for (const [name, units] of parts) {
     const start = from;
-    geometry.setAttribute(name, new InstancedBufferAttribute(Float32Array.from({ length: count * units.length }, (_, i) => rows[Math.floor(i / units.length) * wide + start + (i % units.length)] / units[i % units.length]), units.length));
+    each[name] = Float32Array.from({ length: count * units.length }, (_, i) => rows[Math.floor(i / units.length) * wide + start + (i % units.length)] / units[i % units.length]);
     from += units.length;
   }
-  geometry.instanceCount = count;
-  return geometry;
+  return repeat(shape, count, each);
 }
 
 const ADDED = { transparent: true, premultipliedAlpha: true, depthWrite: false };
@@ -514,21 +511,15 @@ export class City extends Land {
     super(stage, { name: "city", low: 0.1, place: PLACE, shaders: { air: AIR, road: ROAD, sky: SKY, thing: THING }, sheet: SHEET });
     this.look.words = { value: null };
     this.glass = new Glass(this.look);
-    this.lit = 0;
     this.plume = new Plume(this.look, AIR, "vec3(0.42, 0.47, 0.55)");
     this.root.add(this.plume.mesh);
   }
 
   parts(got) {
     const { plan } = got;
-    const seen = (make) => () => {
-      const mesh = make();
-      mesh.layers.enable(LAYER);
-      return mesh;
-    };
     const [road, things, plants, sky] = super.parts(got);
     return [
-      () => this.makeTowers(plan),
+      seen(() => this.makeTowers(plan)),
       seen(() => this.makeTrain()),
       road,
       () => this.makeWalk(),
@@ -538,7 +529,7 @@ export class City extends Land {
       seen(sky),
       seen(() => this.makeSigns(plan.signs)),
       seen(() => this.makeHalos(plan.halos)),
-    ].map((make, i) => (i ? make : seen(make)));
+    ];
   }
 
   makeTowers({ buildings, street }) {
@@ -579,18 +570,8 @@ export class City extends Land {
     return new Mesh(new BoxGeometry(TRAIN.length, 3.5, 2.9).translate(0, 8.6 + 1.85, RAILWAY), this.shader(TRAIN_VERTEX, TRAIN_FRAGMENT));
   }
 
-  wear(spec) {
-    super.wear(spec);
-    this.body = spec.size;
-  }
-
   wall() {
     return EDGE - 0.02;
-  }
-
-  // 가로등과 간판 아래를 지나는 정도
-  glow() {
-    return this.lit;
   }
 
   reflect(view) {
