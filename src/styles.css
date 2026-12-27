@@ -138,7 +138,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #app:is([data-mode="result"], [data-mode="replay"]) { --ink: #f5f6f6; --muted: #d8dcde; }
 #app:is([data-mode="result"], [data-mode="replay"]) .top::before {
   inset-block-end: -150px;
-  background: linear-gradient(color-mix(in srgb, var(--shade) 70%, transparent), color-mix(in srgb, var(--shade) 62%, transparent) calc(100% - 158px), color-mix(in srgb, var(--shade) 24%, transparent) calc(100% - 78px), transparent);
+  background: radial-gradient(var(--corner, 0px) 100% at 0 0, color-mix(in srgb, var(--shade) 82%, transparent) 52%, transparent), linear-gradient(color-mix(in srgb, var(--shade) 70%, transparent), color-mix(in srgb, var(--shade) 62%, transparent) calc(100% - 158px), color-mix(in srgb, var(--shade) 24%, transparent) calc(100% - 78px), transparent);
   opacity: 1;
 }
 
@@ -422,6 +422,15 @@ fieldset:disabled { opacity: 0.45; }
   .tab::before { inset: 0 min(-14px, calc((100% - var(--hit)) / 2)); }
   .garage { gap: 22px; }
   .slot { flex: none; width: 116px; max-width: none; }
+}
+
+/* 도심에서는 간판의 글자가 글 뒤에 비치지 않게 그 자리만 더 짙게 깐다. 좁은 화면에서는 풍경을 다 가려서 하지 않는다 */
+@media (min-width: 600px) {
+  #app[data-deep="true"] .top::before { --corner: 580px; }
+  #app[data-mode="drive"][data-deep="true"][data-view="exterior"] .top::before {
+    background: radial-gradient(620px 100% at 0 0, var(--cloud) 62%, transparent), radial-gradient(420px 100% at 100% 0, var(--cloud) 34%, transparent);
+    opacity: 0.9;
+  }
 }
 
 /* 넓은 화면: 이름은 왼쪽, 고르는 것은 오른쪽 */
