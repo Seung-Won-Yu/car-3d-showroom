@@ -1,6 +1,6 @@
 // 진짜 렌즈처럼 흐리는 사진기. 렌즈 위의 여러 자리에서 조금씩 다르게 그린 장면을 겹치면, 초점이 맞은 곳만 또렷하게 남는다.
 // 달리는 순간을 찍을 때는 셔터가 열린 동안의 시간도 함께 흔들어 바퀴와 길이 흐른다.
-import { AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DepthTexture, HalfFloatType, LinearFilter, Mesh, NoBlending, NearestFilter, OneFactor, OrthographicCamera, PerspectiveCamera, SRGBColorSpace, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget } from "three";
+import { AddEquation, BufferAttribute, BufferGeometry, CustomBlending, DepthTexture, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, NoBlending, OneFactor, OrthographicCamera, PerspectiveCamera, SRGBColorSpace, Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget } from "three";
 
 const GROUP = 16; // 반정밀도 숫자에 너무 많이 더하면 어두운 곳이 뭉개져서 이만큼씩 나눠 더한다
 const VERTEX = "varying vec2 at; void main() { at = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }";
@@ -21,12 +21,26 @@ const LIGHT = `
   float far(sampler2D depth, vec2 at) { float d = texture2D(depth, at).r; return range.x * range.y / (range.y - d * (range.y - range.x)); }
 `;
 
-// 겹친 장 사이의 빈틈은 그 자리가 흐려지는 만큼만 흩뿌려 메운다
+// 겹친 장 사이의 빈틈은 그 자리가 흐려지는 만큼만 흩뿌려 메운다. 달리는 중이면 길과 건물은 흐르는 쪽으로도 흩뿌린다. 차는 카메라와 함께 달리므로 뺀다
 const ADD = `
-  varying vec2 at; uniform sampler2D color, depth; uniform vec2 size, spread; uniform float weight, focus, seed; ${LIGHT}
+  varying vec2 at; uniform sampler2D color, depth; uniform vec2 size, spread; uniform float weight, focus, seed, smear; ${LIGHT}
+  uniform mat4 back, from, to, car; uniform vec3 body;
+  vec4 place(vec2 p) { vec4 w = back * vec4(vec3(p, texture2D(depth, p).r) * 2.0 - 1.0, 1.0); return w / w.w; }
+  bool rides(vec4 w) { vec3 c = (car * w).xyz; return abs(c.x) < body.x && abs(c.z) < body.z && c.y > 0.015 && c.y < body.y; }
+  vec2 flow(vec4 w) {
+    vec4 a = from * w, b = to * w;
+    if (a.w < 0.2 || b.w < 0.2) return vec2(0.0);
+    vec2 v = (b.xy / b.w - a.xy / a.w) * 0.5;
+    return v / max(1.0, length(v));
+  }
   void main() {
     float turn = hash(gl_FragCoord.xy + seed * 17.0) * 6.2832, out_ = sqrt(hash(gl_FragCoord.yx + seed * 31.0 + 7.0));
     vec2 off = vec2(cos(turn), sin(turn)) * out_ * spread * abs(1.0 / focus - 1.0 / far(depth, at));
+    if (smear > 0.0) {
+      vec4 here = place(at);
+      vec2 on = rides(here) ? vec2(0.0) : flow(here) * smear * (fract(hash(gl_FragCoord.xy + 3.0) + seed * 0.618034) - 0.5);
+      if (!rides(place(at + off + on))) off += on;
+    }
     gl_FragColor = vec4(light(texture2D(color, at + off).rgb) * weight, 1.0);
   }`;
 const COPY = "varying vec2 at; uniform sampler2D color; uniform float weight; void main() { gl_FragColor = vec4(texture2D(color, at).rgb * weight, 1.0); }";
@@ -71,7 +85,7 @@ export class Lens {
     const triangle = new BufferGeometry().setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     this.range = new Vector2();
     this.passes = {
-      add: pass(ADD, { color: null, depth: null, size: this.size, spread: new Vector2(), weight: 1, focus: 1, seed: 0, range: this.range }),
+      add: pass(ADD, { color: null, depth: null, size: this.size, spread: new Vector2(), weight: 1, focus: 1, seed: 0, range: this.range, smear: 0, back: new Matrix4(), from: new Matrix4(), to: new Matrix4(), car: new Matrix4(), body: new Vector3() }),
       copy: pass(COPY, { color: null, weight: 1 }),
       show: pass(SHOW, { most: null, rest: null, share: new Vector2(), flip: 0, range: this.range }),
       probe: pass(PROBE, { depth: null, spot: new Vector2(), range: this.range }),
@@ -159,15 +173,38 @@ export class Lens {
     this.far = Math.max(0.3, this.up.copy(this.focus).sub(from.position).dot(this.ahead));
   }
 
+  // 셔터가 열리고 닫힐 때의 카메라. 그사이 길이 화면에서 얼마나 흐르는지 재는 데 쓴다
+  sweep() {
+    const { car, from, to, body, smear } = this.passes.add.uniforms;
+    smear.value = this.nudge ? 20 / this.total : 0;
+    if (!this.nudge) return;
+    for (const [when, matrix] of [[-0.5, from], [0.5, to]]) {
+      this.nudge(when);
+      this.aim([0, 0, 0.5, 0.5, 0.5]);
+      matrix.value.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    }
+    const [wide, high, long] = this.stage.car.spec.size;
+    body.value.set(wide / 2 + 0.12, high + 0.1, long / 2 + 0.12);
+  }
+
   scene(sample) {
     const { stage, camera, color } = this;
-    if (!this.count) this.reach(); // 시간을 옮기면 카메라도 차와 함께 움직이므로 거리는 처음에 한 번만 잰다
+    // 시간을 옮기면 카메라도 차와 함께 움직이므로 거리는 처음에 한 번만 잰다
+    if (!this.count) {
+      this.reach();
+      this.sweep();
+    }
     this.nudge?.(sample[2] - 0.5);
     this.aim(sample);
     stage.site.course.reflect?.(camera);
     stage.renderer.setRenderTarget(color);
     stage.renderer.render(stage.scene, camera);
     stage.renderer.setRenderTarget(null);
+    if (this.nudge) {
+      const { back, car } = this.passes.add.uniforms;
+      back.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+      car.value.copy(stage.car.root.matrixWorld).invert();
+    }
   }
 
   // 몇 장 더 겹친다

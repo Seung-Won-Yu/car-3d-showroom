@@ -119,10 +119,10 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 .top::before {
   content: "";
   position: absolute;
-  inset: 0 0 -24px;
+  inset: 0 0 -60px;
   z-index: -1;
-  background: radial-gradient(230px 100% at 0 0, var(--cloud) 42%, transparent);
-  opacity: 0.78;
+  background: radial-gradient(230px 72% at 0 0, var(--cloud) 42%, transparent), radial-gradient(min(400px, 74vw) 100% at 100% 0, var(--cloud) 46%, transparent);
+  opacity: 0.86;
 }
 /* 달릴 때는 알림이 길어져서 더 넓게 깐다 */
 #app[data-mode="drive"][data-view="interior"] .top::before { inset-block-end: -40px; background: radial-gradient(560px 100% at 0 0, var(--shade) 58%, transparent), radial-gradient(420px 100% at 100% 0, var(--shade) 30%, transparent); }

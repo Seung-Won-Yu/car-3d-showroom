@@ -168,7 +168,7 @@ export class Replay extends Drive {
     const floor = course.step(dt, { ...body, dark, on: this.on, calm: this.calm.matches });
     this.ghost.follow(this.rival?.path, this.time, body, course.place.deep ? 1 : dark, course);
     this.film(real, dt, jumped);
-    if (this.shot?.kind === "side" || this.shot?.kind === "chase") this.ghost.clear(stage.camera.position);
+    if (this.held || this.shot?.kind === "side" || this.shot?.kind === "chase") this.ghost.clear(stage.camera.position);
     this.jumped = false;
     if (this.playing && this.time >= this.end) {
       this.playing = false;
