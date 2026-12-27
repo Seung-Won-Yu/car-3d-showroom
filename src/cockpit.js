@@ -1,11 +1,10 @@
 // 시승 화면: 키보드와 터치 조작을 받고, 시간과 속도와 기록을 보여 준다.
 import { clamp, wrap } from "./motion.js";
+import { exact } from "./board.js";
 import { Drive } from "./drive.js";
-import { isTrail } from "./ghost.js";
 import { Sound } from "./sound.js";
 
 const $ = (selector) => document.querySelector(selector);
-const STORE = "showroom:records"; // 차마다 { time, splits, path, road }. road는 달린 길
 const KEYS = {
   ArrowUp: "gas", KeyW: "gas",
   ArrowDown: "brake", KeyS: "brake",
@@ -14,51 +13,27 @@ const KEYS = {
   Space: "hand",
 };
 
-// 저장이 막힌 브라우저에서도 달리는 데는 문제가 없어야 한다.
-const laps = {
-  all() {
-    try {
-      return JSON.parse(localStorage.getItem(STORE)) ?? {};
-    } catch {
-      return {};
-    }
-  },
-  best({ id, road }) {
-    const lap = this.all()[id];
-    return Number.isFinite(lap?.time) && lap.road === road && Array.isArray(lap.splits) && isTrail(lap.path) ? lap : null;
-  },
-  save({ id, road }, lap) {
-    try {
-      localStorage.setItem(STORE, JSON.stringify({ ...this.all(), [id]: { ...lap, road } }));
-    } catch {
-      // 이번에 달리는 동안의 기록만 남는다
-    }
-  },
-};
-
 const seconds = (value) => value.toFixed(1);
-const compare = (gap) => (Math.abs(gap) < 0.05 ? "내 기록과 똑같아요" : `내 기록보다 ${Math.abs(gap).toFixed(1)}초 ${gap < 0 ? "빨라요" : "늦어요"}`);
+const compare = (gap, who) => (Math.abs(gap) < 0.05 ? "지금 나란히 달려요" : `${who}보다 ${seconds(Math.abs(gap))}초 ${gap < 0 ? "빨라요" : "늦어요"}`);
 const ASTRAY = "길을 벗어났어요. 화살표 쪽으로 돌아와 주세요.";
 const put = (node, text) => node.textContent === text || (node.textContent = text);
 
 export class Cockpit {
-  constructor(stage, calm, { onLeave, onSeat }) {
-    this.stage = stage;
-    this.onLeave = onLeave;
+  constructor(stage, calm, records, { onLeave, onSeat, onAgain, onLap }) {
+    Object.assign(this, { stage, records, onLeave, onLap });
+    this.picks = new Map(); // 차마다 고른 상대. 고르지 않았으면 바로 위의 기록과 달린다
     this.held = new Set();
     this.touch = { steer: 0, gas: 0, brake: 0, hand: 0 };
     this.on = false;
     this.sound = new Sound(() => stage.wake());
     this.drive = new Drive(stage, calm, (type, detail) => this.tell(type, detail));
-    this.els = { lap: $("#lap"), speed: $("#speed"), note: $("#lap-note"), gate: $("#lap-gate"), way: $("#way") };
+    this.els = { lap: $("#lap"), speed: $("#speed"), note: $("#lap-note"), gate: $("#lap-gate"), way: $("#way"), tag: $("#tag") };
 
     $("#leave").addEventListener("click", () => onLeave());
     // 버튼에 초점이 남으면 스페이스가 손브레이크 대신 버튼을 다시 누른다
     const back = () => $("#stage").focus({ preventScroll: true });
-    $("#again").addEventListener("click", () => {
-      this.again();
-      back();
-    });
+    this.onAgain = () => (onAgain(), back());
+    $("#again").addEventListener("click", this.onAgain);
     $("#cockpit").addEventListener("click", () => onSeat(!this.drive.cockpit));
     $("#sound").setAttribute("aria-pressed", String(this.sound.on));
     $("#sound").addEventListener("click", () => {
@@ -86,15 +61,28 @@ export class Cockpit {
   start(cockpit) {
     this.on = true;
     this.spec = this.stage.car.spec;
-    this.drive.best = laps.best(this.spec);
     this.drive.start({ cockpit });
+    this.meet();
     this.drawMap();
     this.sound.start(this.spec.engine.voice);
     this.sit(cockpit);
     this.greet();
   }
 
+  // 같이 달릴 상대
+  rivalOf(spec) {
+    return this.records.table(spec).find(({ key }) => key === this.picks.get(spec.id)) ?? this.records.next(spec);
+  }
+
+  meet() {
+    this.rival = this.rivalOf(this.spec);
+    this.drive.best = this.records.best(this.spec);
+    this.drive.rival = this.rival?.lap;
+    put(this.els.tag, this.rival?.kind === "me" ? "내 기록" : (this.rival?.name ?? ""));
+  }
+
   stop() {
+    this.finish();
     this.on = false;
     this.release();
     this.sound.stop();
@@ -108,9 +96,19 @@ export class Cockpit {
     $("#map").dataset.side = cockpit && this.spec.views.interior.target[0] > 0 ? "left" : "right";
   }
 
+  // 결과가 나오기 전에 떠나거나 다시 출발해도 마친 기록은 남긴다.
+  finish() {
+    this.hush = true;
+    this.drive.seal();
+    this.hush = false;
+  }
+
   again() {
-    this.release();
+    this.finish();
     this.drive.reset();
+    this.release();
+    this.drive.sitIn(this.drive.cockpit);
+    this.meet();
     this.greet();
     this.stage.wake();
   }
@@ -136,12 +134,12 @@ export class Cockpit {
     } else if (type === "hit") {
       navigator.vibrate?.(18);
       sound.cone(drive.speed);
-      this.say(`고깔 ${drive.hits}개, ${drive.hits}초를 더해요.`);
+      if (!drive.done) this.say(`고깔 ${drive.hits}개, ${drive.hits}초를 더해요.`);
     } else if (type === "bump") {
       navigator.vibrate?.(40);
       sound.cone(9);
     } else if (type === "off") {
-      this.say(ASTRAY, 0);
+      if (!drive.done) this.say(ASTRAY, 0);
     } else if (type === "on") {
       if (!this.result) this.say("", 0);
     } else if (type === "miss") {
@@ -149,21 +147,33 @@ export class Cockpit {
     } else if (type === "gate") {
       sound.gate();
       if (this.result) return; // 한 바퀴 결과를 읽는 동안에는 덮어쓰지 않는다
-      const rival = drive.best?.splits[drive.splits.length - 1];
+      const rival = drive.rival?.splits[drive.splits.length - 1];
       if (drive.splits.length === 1 && !drive.hits) this.say("", 0);
-      if (rival) this.say(compare(drive.splits.at(-1) - rival));
+      if (rival) this.say(compare(drive.splits.at(-1) - rival, this.rival.kind === "me" ? "내 기록" : this.rival.name));
     } else if (type === "finish") {
+      this.release();
       sound.gate(true);
-      const before = drive.best?.time;
-      const record = !before || detail.time < before;
-      const cones = `${detail.missed ? ` 게이트 ${detail.missed}개를 지나쳤어요.` : ""}${detail.hits ? ` 고깔 ${detail.hits}개를 쳤어요.` : ""}`;
-      if (record) {
-        drive.best = { time: detail.time, splits: detail.splits, path: detail.path };
-        laps.save(this.spec, drive.best);
-      }
-      this.say(`한 바퀴 ${seconds(detail.time)}초. ${!before ? "첫 기록이에요. 이제 유령차가 이 기록으로 달려요." : record ? `${seconds(before - detail.time)}초 빨라졌어요.` : `최고 기록은 ${seconds(before)}초예요.`}${cones}`, 6);
+      this.say("한 바퀴를 마쳤어요.", 0);
       this.result = true;
+    } else if (type === "lap") {
+      this.keep(detail);
     }
+  }
+
+  // 마친 기록을 순위에 올린다. 고른 상대를 이겼으면 다음에는 바로 위의 기록과 달린다.
+  keep(detail) {
+    const { spec, records, rival } = this;
+    const [old, before] = [records.best(spec), records.table(spec)];
+    const lap = records.add(spec, detail);
+    if (rival && lap.time < rival.lap.time) this.picks.delete(spec.id);
+    if (this.hush) return;
+    const table = records.table(spec);
+    const place = table.findIndex(({ kind }) => kind === "me") + 1;
+    const news = !old ? "첫 기록이에요." : lap.time < old.time ? `${exact(old.time - lap.time)}초 빨라졌어요.` : `내 최고는 ${exact(old.time)}초예요.`;
+    const cost = [detail.missed && `게이트 ${detail.missed}개를 지나쳐 ${detail.missed * 3}초`, detail.hits && `고깔 ${detail.hits}개를 쳐서 ${detail.hits}초`].filter(Boolean);
+    this.say(`${news} ${table.length}개 기록 중 ${place}위예요.${cost.length ? ` ${cost.join(", ")}를 더했어요.` : ""}`, 0);
+    this.result = true;
+    this.onLap({ lap, before });
   }
 
   show() {
@@ -172,11 +182,24 @@ export class Cockpit {
     this.moveMap();
     this.pointBack();
     this.sound.follow({ rpm: engine.rpm, redline: engine.redline, load: engine.load, speed: drive.speed, slide: Math.max(drive.slide, drive.input.hand && drive.speed > 2 ? 0.6 : 0), off: drive.off, seated: drive.cockpit });
-    put(els.lap, seconds(drive.total));
+    put(els.lap, drive.done ? exact(drive.total) : seconds(drive.total));
     put(els.speed, String(Math.round(drive.speed * 3.6)));
     const count = drive.course.gates.length;
     const passed = `게이트 ${drive.splits.length}/${count}`;
-    put(els.gate, drive.best ? `${passed}, 최고 ${seconds(drive.best.time)}초` : passed);
+    put(els.gate, this.rival ? `${passed}, 상대 ${seconds(this.rival.lap.time)}초` : passed);
+    this.nameGhost();
+  }
+
+  // 앞서가는 유령차 위에 누구인지 적는다.
+  nameGhost() {
+    const { ghost } = this.drive;
+    const { tag } = this.els;
+    const on = ghost.root.visible && !this.drive.done;
+    if (tag.dataset.on !== String(on)) tag.dataset.on = String(on);
+    if (!on) return;
+    const { width, height } = this.stage.rig.frame;
+    const { x, y } = ghost.spot(this.stage.camera, this.spec.size[1]);
+    tag.style.transform = `translate(${((x + 1) / 2) * width}px, ${((1 - y) / 2) * height}px) translate(-50%, -100%)`;
   }
 
   // ---- 작은 지도. 출발할 때 보는 쪽이 위다.
@@ -233,6 +256,7 @@ export class Cockpit {
 
   apply() {
     const { held, touch, drive } = this;
+    if (drive.done) return; // 마친 차는 스스로 선다
     const on = (name) => Number([...held].some((code) => KEYS[code] === name));
     drive.input.steer = clamp(on("left") - on("right") + touch.steer, -1, 1);
     drive.input.gas = Math.max(on("gas"), touch.gas);
@@ -247,10 +271,10 @@ export class Cockpit {
       if (event.code === "Escape") return this.onLeave();
       // 버튼에 초점이 있으면 스페이스는 그 버튼을 누르는 키다
       if (event.code === "Space" && event.target.closest?.("button")) return;
-      if (event.code === "KeyR" && !event.repeat) return this.again();
+      if (event.code === "KeyR" && !event.repeat) return this.onAgain();
       if (event.code === "KeyC" && !event.repeat) return $("#cockpit").click();
       if (event.code === "KeyM" && !event.repeat) return $("#sound").click();
-      if (!KEYS[event.code]) return;
+      if (!KEYS[event.code] || this.drive.done) return;
       event.preventDefault();
       this.held.add(event.code);
       this.apply();

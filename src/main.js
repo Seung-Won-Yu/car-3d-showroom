@@ -1,8 +1,10 @@
 import "./styles.css";
+import { Board, exact } from "./board.js";
 import { cars } from "./cars.js";
 import { Cockpit } from "./cockpit.js";
 import { nextFrame } from "./motion.js";
 import { bindPointer } from "./pointer.js";
+import { Records } from "./records.js";
 import { Spots } from "./spots.js";
 import { Stage } from "./stage.js";
 
@@ -24,9 +26,13 @@ const VIEWS = [
   { id: "wheel", label: "휠" },
 ];
 
+const PODIUM = { ...cars[0].views.exterior, az: 0.5, spin: false }; // 한 바퀴를 마친 차를 앞에서 본다
+const records = new Records();
 let stage;
 let cockpit;
+let board;
 let spots;
+let invite = null; // 링크로 받은 기록: { spec, text }
 let closeUp = null; // 가까이 보고 있는 특징: { undo } 돌아갈 때 되돌릴 일
 let spec = cars[0];
 let view = "exterior";
@@ -35,11 +41,21 @@ let turn = 0; // 화면을 바꿀 때마다 1씩 늘린다. 기다리는 사이 
 
 const ready = () => stage.car?.spec === spec;
 
-// ---- 주소: #차/색/시점. 주소를 보내면 받은 사람도 같은 화면을 본다
+// ---- 화면: show 전시, board 순위, drive 시승, result 한 바퀴를 마친 뒤
+
+const mode = () => app.dataset.mode;
+
+function enter(next) {
+  app.dataset.mode = next;
+  measure();
+}
+
+// ---- 주소: #차/색/시점. 주소를 보내면 받은 사람도 같은 화면을 본다. #차/색/race/기록 이면 그 기록과 겨룬다
 
 function readAddress() {
-  const [carId, paintId, viewId] = location.hash.slice(1).split("/");
+  const [carId, paintId, viewId, code] = location.hash.slice(1).split("/");
   const car = cars.find(({ id }) => id === carId) ?? cars[0];
+  invite = viewId === "race" && car.id === carId ? receive(car, paintId, code ?? "") : null;
   return { car, paint: car.paints.find(({ id }) => id === paintId), view: VIEWS.some(({ id }) => id === viewId) ? viewId : "exterior" };
 }
 
@@ -47,6 +63,18 @@ function writeAddress() {
   if (!ready()) return;
   const parts = [spec.id, stage.car.paintId, view];
   history.replaceState(null, "", parts.join("/") === `${cars[0].id}/${cars[0].paints[0].id}/exterior` ? location.pathname : `#${parts.join("/")}`);
+}
+
+function receive(car, paintId, code) {
+  try {
+    const { id, name, time, mine } = records.meet(car, paintId, code);
+    if (mine) return { spec: car, text: `내가 보낸 기록이에요. ${exact(time)}초에 달렸어요.` };
+    cockpit.picks.set(car.id, `friend-${id}`);
+    return { spec: car, text: `${name || "친구"}의 기록은 ${exact(time)}초예요. 이겨 보세요.`, duel: true };
+  } catch (error) {
+    console.warn(error);
+    return { spec: car, text: "기록을 읽을 수 없어요. 링크를 다시 받아 주세요." };
+  }
 }
 
 // ---- 고르는 버튼은 모두 라디오라서 키보드로도 같은 방식으로 움직인다
@@ -84,6 +112,8 @@ function alignCar(label, smooth) {
   const left = lead.offsetLeft - parseFloat(getComputedStyle(row).paddingLeft);
   row.scrollTo({ left, behavior: smooth && !calm.matches ? "smooth" : "instant" });
 }
+
+const line = () => (invite?.spec === spec ? invite.text : spec.line);
 
 function say(text) {
   if (lineEl.textContent !== text) lineEl.textContent = text;
@@ -135,6 +165,7 @@ function pickPaint(id) {
 function describe() {
   tint();
   nameEl.textContent = spec.name;
+  $("#drive").textContent = invite?.spec === spec && invite.duel ? "겨뤄 보기" : "달려 보기";
   const { title, author, url, more = "" } = spec.credit;
   creditEl.href = url;
   creditEl.title = `${title}. 로고를 지우고 문, 재질, 크기를 고쳐서 써요. ${more}`.trim();
@@ -143,7 +174,7 @@ function describe() {
 
 function measure() {
   const top = $(".top").getBoundingClientRect().bottom;
-  const panel = $(".panel").getBoundingClientRect();
+  const panel = $(["board", "result"].includes(mode()) ? "#board" : ".panel").getBoundingClientRect();
   stage.resize({ width: app.clientWidth, height: app.clientHeight, top, bottom: app.clientHeight - panel.top });
 }
 
@@ -211,7 +242,7 @@ async function pickCar(id, { first = false, paint } = {}) {
     spots.wear(car);
     check("paint", car.paintId);
     setDoors(car.open);
-    say(spec.line);
+    say(line());
     applyView({ snap: true });
     app.dataset.ready = "true";
     performance.mark(`car:${id}`);
@@ -295,12 +326,13 @@ function endCloseUp() {
   for (const back of closeUp.undo) back();
   closeUp = null;
   spots.mark(null);
-  say(spec.line);
+  say(line());
 }
 
 // ---- 차를 직접 누르기: 특징은 가까이 보여 주고, 문은 열고, 바퀴는 다가가고, 전조등은 켠다
 
 function tap(x, y) {
+  if (mode() !== "show") return;
   const spot = view === "exterior" && spots.at(x, y);
   if (spot) return showSpot(spot);
   const part = stage.pick(x, y);
@@ -311,6 +343,7 @@ function tap(x, y) {
 }
 
 function hover(x, y) {
+  if (mode() !== "show") return;
   const spot = view === "exterior" ? spots.at(x, y) : null;
   spots.hover(spot);
   const part = spot ? "spot" : stage.pick(x, y);
@@ -337,10 +370,10 @@ async function startDrive() {
   } finally {
     clearTimeout(late);
   }
-  if (lineEl.textContent === waiting) say(spec.line);
+  if (lineEl.textContent === waiting) say(line());
   if (mine !== turn || !ready()) return;
   delete canvas.dataset.over;
-  app.dataset.mode = "drive";
+  enter("drive");
   cockpit.start(view === "interior");
   tint();
   canvas.focus({ preventScroll: true });
@@ -354,8 +387,10 @@ function leaveDrive() {
     leaving = false;
     view = cockpit.drive.cockpit ? "interior" : "exterior";
     cockpit.stop();
-    tint();
-    app.dataset.mode = "show";
+    invite = null;
+    describe();
+    say(line());
+    enter("show");
     check("view", view);
     applyView({ snap: true });
     $("#drive").focus({ preventScroll: true });
@@ -363,8 +398,54 @@ function leaveDrive() {
   });
 }
 
-function takeSeat(inside) {
+// 한 바퀴를 마치면 선 차를 앞에서 보여 주고 순위를 연다.
+function showResult({ before }) {
+  cut(() => {
+    app.dataset.view = "exterior";
+    stage.setCabin(false);
+    cockpit.drive.shown = true;
+    board.open(spec, cockpit.rivalOf(spec)?.key, before);
+    $("#race").textContent = "한 바퀴 더";
+    enter("result");
+    stage.rig.setView(PODIUM, { snap: true });
+    stage.wake();
+    $("#board").focus({ preventScroll: true });
+  });
+}
+
+function driveAgain() {
   if (leaving) return;
+  if (mode() !== "result") return cockpit.again();
+  cut(() => {
+    const inside = cockpit.drive.cockpit;
+    app.dataset.view = inside ? "interior" : "exterior";
+    stage.setCabin(inside);
+    enter("drive");
+    cockpit.again();
+    canvas.focus({ preventScroll: true });
+  });
+}
+
+// ---- 순위
+
+function openBoard() {
+  if (!ready()) return;
+  endCloseUp();
+  board.open(spec, cockpit.rivalOf(spec)?.key);
+  $("#race").textContent = "달려 보기";
+  enter("board");
+  stage.wake();
+  $("#board").focus({ preventScroll: true });
+}
+
+function closeBoard() {
+  enter("show");
+  stage.wake();
+  $("#ranks").focus({ preventScroll: true });
+}
+
+function takeSeat(inside) {
+  if (leaving || mode() !== "drive") return;
   cut(() => {
     app.dataset.view = inside ? "interior" : "exterior";
     stage.setCabin(inside);
@@ -386,19 +467,20 @@ function start() {
     return;
   }
 
+  cockpit = new Cockpit(stage, calm, records, { onLeave: leaveDrive, onSeat: takeSeat, onAgain: driveAgain, onLap: showResult });
+  board = new Board(records, calm, { paintOf: () => stage.car.paintId, onPick: (key) => cockpit.picks.set(spec.id, key) });
   const wanted = readAddress();
   view = wanted.view;
-  cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat });
   spots = new Spots($("#spots"), stage, showSpot);
   stage.onDraw = () => {
     const covered = String(stage.site.covered);
     if (app.dataset.covered !== covered) app.dataset.covered = covered;
-    if (app.dataset.mode === "show" && view === "exterior") spots.place();
+    if (mode() === "show" && view === "exterior") spots.place();
   };
   buildChoices($("#cars"), "car", cars.map(({ id, short }) => ({ id, label: short, image: `${import.meta.env.BASE_URL}cars/${id}/side.webp` })), "slot", (id) => pickCar(id));
   buildChoices($("#views"), "view", VIEWS, "tab", pickView);
   check("view", view);
-  bindPointer(canvas, stage, { active: () => !cockpit.on, onTap: tap, onHover: hover });
+  bindPointer(canvas, stage, { active: () => mode() !== "drive", onTap: tap, onHover: hover });
   bindCars();
 
   $("#spin").addEventListener("click", () => {
@@ -413,7 +495,15 @@ function start() {
   });
   // 이미 고른 시점을 다시 누르면 가까이 보던 것에서 돌아온다.
   $("#views").addEventListener("click", (event) => closeUp && event.target.value === view && pickView(view));
-  window.addEventListener("keydown", (event) => event.key === "Escape" && closeUp && pickView("exterior"));
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (mode() === "board") closeBoard();
+    else if (closeUp) pickView("exterior");
+  });
+  $("#ranks").addEventListener("click", openBoard);
+  $("#board-close").addEventListener("click", closeBoard);
+  $("#result-leave").addEventListener("click", leaveDrive);
+  $("#race").addEventListener("click", () => (mode() === "result" ? driveAgain() : startDrive()));
   doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));
   $("#drive").addEventListener("click", startDrive);
   // 차가 뜨자마자 누르러 가면 한가할 때까지 기다리지 않고 바로 준비한다.
@@ -422,6 +512,7 @@ function start() {
   window.addEventListener("hashchange", () => {
     if (cockpit.on) return;
     const next = readAddress();
+    if (mode() === "board") enter("show");
     view = next.view;
     check("view", view);
     pickCar(next.car.id, { paint: next.paint });

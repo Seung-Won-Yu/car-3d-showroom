@@ -1,11 +1,14 @@
 // 시승: 차를 움직이는 물리, 따라가는 카메라, 한 바퀴 기록.
 import { Quaternion, Vector3 } from "three";
+import { steerAlong } from "./autopilot.js";
 import { Engine } from "./engine.js";
-import { Ghost, Trail } from "./ghost.js";
+import { Ghost } from "./ghost.js";
+import { TICKS, Trail } from "./lap.js";
 import { clamp, ease, mix, smooth, spring, wrap } from "./motion.js";
 import { aim } from "./rig.js";
 
-const STEP = 1 / 120; // 물리는 화면 주사율과 상관없이 늘 같은 간격으로 계산한다
+const STEP = 1 / TICKS; // 물리는 화면 주사율과 상관없이 늘 같은 간격으로 계산한다
+const PAST = 1.3; // 한 바퀴를 마친 뒤 결과를 보여 주기까지(초). 결승선을 지나 멀어지는 차를 본다
 const BACK = 5; // 후진할 때 낼 수 있는 속도(m/s)
 const LOCK = 0.58; // 앞바퀴가 꺾이는 최대 각도
 const CONE = 1; // 고깔 하나에 더하는 시간(초)
@@ -25,7 +28,8 @@ export class Drive {
     this.calm = calm;
     this.onEvent = onEvent;
     this.ghost = new Ghost();
-    this.best = null; // 이 차의 최고 기록 { time, splits, path }. 유령차가 path를 따라 달린다
+    this.best = null; // 이 차의 내 최고 기록(lap.js)
+    this.rival = null; // 같이 달릴 상대의 기록. 유령차가 path를 따라 달린다
     this.input = { steer: 0, gas: 0, brake: 0, hand: 0 };
     this.cockpit = false;
     this.brake = 0;
@@ -67,6 +71,7 @@ export class Drive {
   stop() {
     const { stage } = this;
     stage.pilot = stage.rig;
+    stage.rig.move(null);
     this.course.root.remove(this.ghost.root);
     this.course.rest();
     this.brake = 0;
@@ -77,7 +82,7 @@ export class Drive {
   reset() {
     this.stand(this.course.gates[0]);
     this.course.resetMarks();
-    this.beginLap(false);
+    this.beginLap();
   }
 
   // 길 위의 한 자리에 멈춰 세운다.
@@ -97,13 +102,15 @@ export class Drive {
     this.car.park();
   }
 
-  beginLap(rolling) {
+  beginLap() {
     this.time = 0;
     this.hits = 0;
     this.missed = 0;
     this.splits = [];
     this.trail = new Trail();
-    this.running = rolling;
+    this.running = false;
+    this.done = null; // 마친 한 바퀴
+    this.shown = false; // 결과를 보여 주는 중
     this.gate = 1;
     this.course.resetCones();
     this.course.aimAt(1);
@@ -216,13 +223,13 @@ export class Drive {
   judge(before, dt) {
     const { course, body, car } = this;
     if (this.running) {
+      this.trail.note(body);
       this.time += dt;
-      this.trail.note(this.time, body);
     }
 
     const hits = course.strike({ ...body, vx: this.vx, vz: this.vz, size: car.spec.size });
     if (hits) {
-      this.hits += hits;
+      if (!this.done) this.hits += hits;
       this.shake = Math.min(1, this.shake + 0.35);
       body.ahead *= 0.97;
       this.onEvent("hit");
@@ -231,7 +238,7 @@ export class Drive {
     const wall = course.bump(body, car.spec.size, this.on);
     if (wall) this.bounce(wall);
 
-    if (!course.crossing(this.gate, before, body)) return;
+    if (this.done || !course.crossing(this.gate, before, body)) return;
     course.beat = 1;
     this.passGate();
   }
@@ -262,8 +269,10 @@ export class Drive {
     const { course } = this;
     this.splits.push(this.total);
     if (this.gate === 0) {
-      this.onEvent("finish", { time: this.total, hits: this.hits, missed: this.missed, splits: this.splits, path: this.trail.path });
-      this.beginLap(true);
+      this.done = { time: this.total, hits: this.hits, missed: this.missed, splits: this.splits, path: this.trail.path };
+      this.until = this.time + PAST;
+      this.planted = this.stage.camera.position.clone();
+      this.onEvent("finish", this.done);
       return;
     }
     this.gate = (this.gate + 1) % course.gates.length;
@@ -280,19 +289,34 @@ export class Drive {
       this.off = off;
       this.onEvent(off ? "off" : "on");
     }
-    if (off || body.ahead <= 0 || Math.cos(body.heading - on.heading) < 0) return;
+    if (this.done || off || body.ahead <= 0 || Math.cos(body.heading - on.heading) < 0) return;
     let skipped = 0;
     for (let past = course.beyond(this.gate, on.along); past > 6 && past < course.route.length / 2; past = course.beyond(this.gate, on.along)) {
       skipped += 1;
       this.missed += 1;
       this.passGate(true);
-      if (this.gate === 1) break; // 한 바퀴가 끝났다
+      if (this.done) break;
     }
     if (skipped) this.onEvent("miss", skipped);
   }
 
+  // 마친 차는 스스로 길을 따라가며 선다. 잠깐 뒤에 기록을 마무리하고 결과를 보여 준다.
+  coast() {
+    const { body, input } = this;
+    const rolling = body.ahead > 0.6;
+    Object.assign(input, { steer: rolling ? steerAlong(this.course.route, body, this.on.index) : 0, gas: 0, brake: rolling ? 0.5 : 0, hand: 0 });
+    if (this.running && this.time > this.until) this.seal();
+  }
+
+  // 기록을 더 적지 않는다. 결과가 나오기 전에 떠나도 기록은 남는다.
+  seal() {
+    if (!this.done || !this.running) return;
+    this.running = false;
+    this.onEvent("lap", this.done);
+  }
+
   get total() {
-    return this.time + this.hits * CONE + this.missed * MISSED;
+    return this.done?.time ?? this.time + this.hits * CONE + this.missed * MISSED;
   }
 
   // ---- 매 프레임. 서 있고 움직이는 것이 없으면 false
@@ -301,9 +325,10 @@ export class Drive {
     const { body, input, course, stage } = this;
     const pressed = Boolean(input.gas || input.brake || input.hand || input.steer);
     // 뒤로 물러나도 시계는 간다.
-    if (!this.running && (input.gas || this.speed > 0.3)) this.running = true;
+    if (!this.running && !this.done && (input.gas || this.speed > 0.3)) this.running = true;
     this.left += dt;
     while (this.left >= STEP) {
+      if (this.done) this.coast();
       const before = { x: body.x, z: body.z };
       this.move(STEP);
       this.judge(before, STEP);
@@ -314,9 +339,9 @@ export class Drive {
     this.brake += ((body.ahead > 0.2 && (input.brake || input.hand) ? 1 : 0) - this.brake) * ease(24, dt);
     const dark = smooth(stage.now.dark, 0.3, 1);
     const floor = course.step(dt, { ...body, dark, on: this.on, calm: this.calm.matches });
-    this.ghost.follow(this.best?.path, this.running ? this.time : 0, body, course.place.deep ? 1 : dark, course);
+    this.ghost.follow(this.rival?.path, this.running ? this.time : 0, body, course.place.deep ? 1 : dark, course);
     this.shake = Math.max(0, this.shake - dt * 2.2);
-    const looking = this.cockpit ? this.sit(dt) : this.follow(dt);
+    const looking = this.shown ? this.salute(dt) : this.cockpit ? this.sit(dt) : this.done ? this.wave(dt) : this.follow(dt);
     this.onEvent("frame");
     return pressed || this.running || this.revving || this.speed > 0.01 || floor || looking || this.shake > 0 || this.brake > 0.01;
   }
@@ -365,6 +390,26 @@ export class Drive {
     aim(camera, { ...now, y: now.y + this.on.y + this.climb * this.lead }, rig.frame);
     this.tremble(camera, 0.16);
     return alive;
+  }
+
+  // 결승선에 멈춰 서서 멀어지는 차를 바라본다.
+  wave(dt) {
+    const { body, on, now } = this;
+    const { camera, rig } = this.stage;
+    const { width, height } = rig.frame;
+    now.fov = mix(now.fov, width < height ? 40 : 28, ease(1.6, dt));
+    camera.position.copy(this.planted);
+    camera.lookAt(body.x, on.y + 0.7, body.z);
+    camera.fov = now.fov;
+    camera.setViewOffset(width, height, 0, now.shift * height, width, height);
+    return true;
+  }
+
+  // 결과를 보여 주는 동안에는 선 차를 둘러본다. 카메라는 전시할 때 쓰는 것과 같다.
+  salute(dt) {
+    const { body, on, course, stage } = this;
+    stage.rig.move({ x: body.x, y: on.y, z: body.z, heading: body.heading }, (look) => course.clear(look));
+    return stage.rig.step(dt);
   }
 
   sit(dt) {

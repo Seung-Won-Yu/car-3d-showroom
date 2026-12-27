@@ -21,6 +21,8 @@ export class Rig {
     this.zoom = 1;
     this.view = null;
     this.size = [2, 1.3, 4.4];
+    this.home = { x: 0, y: 0, z: 0, heading: 0 }; // 차가 서 있는 자리. 나머지 값은 모두 여기에서 잰다
+    this.clear = null; // 카메라가 벽이나 비탈에 묻히지 않게 고쳐 주는 함수(land.js)
     this.frame = { width: 1, height: 1, top: 0, bottom: 0 };
     this.pending = { x: 0, y: 0 };
     this.fling = { x: 0, y: 0 };
@@ -175,7 +177,16 @@ export class Rig {
     return alive;
   }
 
+  // 전시하는 자리(null)나 길 위의 다른 자리로 옮긴다.
+  move(home, clear = null) {
+    this.home = home ?? { x: 0, y: 0, z: 0, heading: 0 };
+    this.clear = clear;
+  }
+
   apply() {
-    aim(this.camera, this.now, this.frame);
+    const { home, now } = this;
+    const sin = Math.sin(home.heading), cos = Math.cos(home.heading);
+    const look = { ...now, az: now.az + home.heading, x: home.x + now.x * cos + now.z * sin, y: home.y + now.y, z: home.z - now.x * sin + now.z * cos };
+    aim(this.camera, this.clear ? this.clear(look) : look, this.frame);
   }
 }

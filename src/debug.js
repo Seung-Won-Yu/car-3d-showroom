@@ -1,6 +1,8 @@
 // 개발 서버에서만 쓰는 도구. 콘솔에서 showroomDebug로 부른다. 배포 파일에는 들어가지 않는다.
 import { MathUtils, PerspectiveCamera, Vector2 } from "three";
+import { driveAlong } from "./autopilot.js";
 import { cars } from "./cars.js";
+import { pack } from "./lap.js";
 
 const LONGEST = Math.max(...cars.map(({ size }) => size[2])) + 0.1;
 const WIDTH = 252;
@@ -55,6 +57,30 @@ async function poster({ stage }, { save = true, az = 33, pol = 86, far = 9.6, lo
   return shoot(stage, camera, { width, height, scale: 2, type: "image/jpeg", quality: 0.88, name: "og.jpg", save });
 }
 
+// 연습 차의 기록(pacers.js)을 만든다. 달려 보기를 누른 뒤에 부른다. 미끄러져 고깔을 치거나 게이트를 놓치면 조금 살살 다시 달린다.
+function pace({ cockpit, stage }) {
+  const { drive } = cockpit;
+  const { course, feel, onEvent } = drive;
+  const run = (push, pace) => {
+    let lap = null;
+    drive.onEvent = (type, detail) => type === "lap" && (lap = detail);
+    drive.reset();
+    for (let i = 0; i < 60 * 150 && !lap; i += 1) {
+      if (!drive.done) Object.assign(drive.input, driveAlong(course.route, drive.body, drive.on.index, feel, { push, pace }));
+      drive.step(1 / 60);
+    }
+    return lap && !lap.hits && !lap.missed ? lap : run(push - 0.03, pace);
+  };
+  const laps = [["빠른 연습 차", 0.94, 1], ["보통 연습 차", 0.76, 0.9], ["느린 연습 차", 0.6, 0.72]].map(([name, ...how]) => {
+    const lap = run(...how);
+    return [name, pack({ ...lap, id: 0, name: "" }, course.route), lap.time];
+  });
+  drive.onEvent = onEvent;
+  cockpit.again();
+  stage.wake();
+  return laps;
+}
+
 export function expose(parts) {
-  window.showroomDebug = { ...parts, side: (options) => side(parts, options), poster: (options) => poster(parts, options) };
+  window.showroomDebug = { ...parts, pace: () => pace(parts), side: (options) => side(parts, options), poster: (options) => poster(parts, options) };
 }

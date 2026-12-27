@@ -446,6 +446,27 @@ export class Land extends Course {
     return Infinity;
   }
 
+  // 카메라가 벽이나 비탈에 묻히지 않는 곳까지 당긴다. 당긴 만큼 화각을 넓혀 차의 크기는 그대로 둔다.
+  clear(look) {
+    const { az, pol, dist, x, y, z, fov } = look;
+    const flat = dist * Math.sin(pol);
+    let floor = 0;
+    const fits = (t) => {
+      const on = this.route.find(x + flat * t * Math.sin(az), z + flat * t * Math.cos(az));
+      floor = on.y;
+      return Math.abs(on.across) < this.wall(on, Math.sign(on.across) || 1) - 0.3;
+    };
+    let t = 1;
+    if (!fits(1)) {
+      let [near, far] = [0.2, 1];
+      for (let i = 0; i < 9; i += 1) fits((near + far) / 2) ? (near = (near + far) / 2) : (far = (near + far) / 2);
+      t = near;
+    }
+    const wide = (Math.atan(Math.tan((fov * Math.PI) / 360) / t) * 360) / Math.PI;
+    const low = (floor + 0.35 - y) / (dist * t); // 길바닥 아래로는 내려가지 않는다
+    return { ...look, dist: dist * t, fov: Math.min(wide, 78), pol: Math.min(pol, Math.acos(clamp(low, -1, 0.9))) };
+  }
+
   // 벽은 넘어갈 수 없다. 닿았으면 밀어낼 방향과 깊이
   bump({ heading }, size, on) {
     const turn = wrap(heading - on.heading);

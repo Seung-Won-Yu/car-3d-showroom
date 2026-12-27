@@ -1,36 +1,12 @@
-// 유령차: 내 최고 기록이 지나간 길을 반투명한 차가 다시 달린다.
+// 유령차: 상대의 기록이 지나간 길을 반투명한 차가 다시 달린다.
 import { BufferAttribute, BufferGeometry, Color, Group, Mesh, ShaderMaterial, Vector3 } from "three";
-import { mix, paced, smooth, wrap } from "./motion.js";
+import { along } from "./lap.js";
+import { mix, paced, smooth } from "./motion.js";
 
-const EVERY = 0.1; // 자리를 적는 간격(초)
 const GRID = 0.045; // 차체를 이만큼 크기의 칸으로 뭉쳐 가볍게 만든다(m)
 const DIM = new Color(0x4c7186);
 const LIT = new Color(0x9fd0e8);
-const round = (value, digits) => Number(value.toFixed(digits));
-
-// 달리는 동안 지나간 자리를 적는다. [x, z, 방향, x, z, 방향, …]
-export class Trail {
-  constructor() {
-    this.path = [];
-  }
-
-  note(time, { x, z, heading }) {
-    if (time < (this.path.length / 3) * EVERY) return;
-    this.path.push(round(x, 2), round(z, 2), round(heading, 3));
-  }
-}
-
-export const isTrail = (path) => Array.isArray(path) && path.length >= 30 && path.length % 3 === 0 && path.every(Number.isFinite);
-
-// 시간에 맞는 자리. 다 달렸으면 null
-export function along(path, time) {
-  const at = time / EVERY;
-  const i = Math.floor(at);
-  if (i < 0 || (i + 1) * 3 >= path.length) return null;
-  const [ax, az, ah, bx, bz, bh] = path.slice(i * 3, i * 3 + 6);
-  const t = at - i;
-  return { x: mix(ax, bx, t), z: mix(az, bz, t), heading: ah + wrap(bh - ah) * t };
-}
+const roof = new Vector3();
 
 // 칸에 맞추느라 생긴 계단을 이웃한 점의 가운데로 조금씩 옮겨 다린다.
 function iron(place, index) {
@@ -153,6 +129,11 @@ export class Ghost {
 
   hide() {
     this.root.visible = false;
+  }
+
+  // 지붕 바로 위가 화면의 어디인지(-1~1)
+  spot(camera, high) {
+    return roof.copy(this.root.position).setY(this.root.position.y + high + 0.25).project(camera);
   }
 
   // 앞서 달릴 때만 보인다. 겹치거나 뒤에 있으면 내 차를 가려서 지도에만 남긴다.

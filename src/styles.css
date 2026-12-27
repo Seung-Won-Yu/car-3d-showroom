@@ -85,7 +85,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 
 /* ---- 차에 찍은 점. 누르기는 캔버스가 받고, 점은 키보드로도 고를 수 있다 */
 .spots { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 240ms ease; }
-#app:is([data-mode="drive"], [data-ready="false"]) .spots, #app:not([data-view="exterior"]) .spots { opacity: 0; visibility: hidden; }
+#app:not([data-mode="show"]) .spots, #app[data-ready="false"] .spots, #app:not([data-view="exterior"]) .spots { opacity: 0; visibility: hidden; }
 .spot { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; border: 0; background: none; opacity: 0; transition: opacity 220ms ease; }
 .spot[data-on="true"] { opacity: 1; }
 .spot::before { content: ""; position: absolute; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgb(12 14 16 / 0.7), 0 0 0 7px rgb(255 255 255 / 0.3); transition: transform 200ms var(--out); }
@@ -97,14 +97,14 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 .spot:focus-visible::before { outline: 2px solid var(--ink); outline-offset: 9px; }
 
 /* ---- 글자와 버튼은 모두 같은 왼쪽·오른쪽 선에 선다 */
-.top, .panel, .pad {
+.top, .panel, .pad, .board {
   position: relative;
   z-index: 1;
   padding-left: max(var(--edge), env(safe-area-inset-left));
   padding-right: max(var(--edge), env(safe-area-inset-right));
   pointer-events: none;
 }
-:is(.top, .panel) :is(a, button, label) { pointer-events: auto; }
+:is(.top, .panel, .board) :is(a, button, label, input), .rows { pointer-events: auto; }
 
 /* 나무와 비탈이 글자 뒤로 지나가므로 안개를 깐다. 어두운 도심은 간판과 창이 환하고 실내는 밝고 어두운 곳이 섞여 있어서 짙은 색을 깐다 */
 .top {
@@ -126,31 +126,33 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 }
 /* 달릴 때는 알림이 길어져서 더 넓게 깐다 */
 #app[data-mode="drive"][data-view="interior"] .top::before { inset-block-end: -40px; background: radial-gradient(560px 100% at 0 0, var(--shade) 58%, transparent), radial-gradient(420px 100% at 100% 0, var(--shade) 30%, transparent); }
-#app[data-mode="drive"][data-view="exterior"] .top::before {
+#app:is([data-mode="drive"], [data-mode="result"])[data-view="exterior"] .top::before {
   inset-block-end: -56px;
   background: radial-gradient(480px 100% at 0 0, var(--cloud) 46%, transparent), radial-gradient(420px 100% at 100% 0, var(--cloud) 34%, transparent);
   opacity: 0.72;
 }
 #app[data-deep="true"] .top::before { opacity: 1; }
-#app[data-mode="drive"][data-deep="true"][data-view="exterior"] .top::before { opacity: 0.85; }
+#app:is([data-mode="drive"], [data-mode="result"])[data-deep="true"][data-view="exterior"] .top::before { opacity: 0.85; }
 
 h1 { grid-area: title; font-size: 1rem; font-weight: 600; }
 h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; }
 
 /* 아래쪽은 늘 어두운 길바닥이라 흰 글자를 쓴다 */
-.panel {
+:is(.panel, .board) {
   --ink: #f5f6f6;
   --muted: #c3c8ca;
   --paper: #111315;
   color: var(--ink);
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+.panel {
   display: grid;
   grid-template: "name go" auto "about about" auto "paints paints" auto "cars cars" auto "tools tools" auto / minmax(0, 1fr) auto;
-  padding-bottom: max(8px, env(safe-area-inset-bottom));
   transition: opacity 240ms ease, visibility 0s;
 }
 
 /* 길에 그어진 흰 선이나 확대한 차가 글자 뒤로 와도 읽히게 그늘을 깐다 */
-.panel::before {
+:is(.panel, .board)::before {
   content: "";
   --rise: 96px; /* 그늘이 이름 위로 번지는 높이 */
   position: absolute;
@@ -196,7 +198,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 
 /* 고른 것과 켜 둔 것은 진한 글자와 밑줄 하나로만 표시한다 */
 .tools { grid-area: tools; display: flex; justify-content: space-between; }
-.tabs, .hud-tools { display: flex; align-items: center; gap: 20px; }
+.tabs, .corner { display: flex; align-items: center; gap: 20px; }
 .tabs { gap: 25px; }
 
 .tab {
@@ -290,11 +292,15 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .swatch:active::before { transform: scale(0.88); }
 
 /* ---- 시승: 아래 판이 비켜나고, 위에 시간과 속도만 남는다 */
-#app:not([data-mode="drive"]) .hud { display: none; }
-#app[data-mode="drive"] .panel { opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s 160ms; }
+/* data-in: 그 부분이 나오는 화면. 아래 판만 스르르 사라진다 */
+#app[data-mode="show"] [data-in]:not([data-in~="show"]),
+#app[data-mode="board"] [data-in]:not([data-in~="board"]),
+#app[data-mode="drive"] [data-in]:not([data-in~="drive"]),
+#app[data-mode="result"] [data-in]:not([data-in~="result"]) { display: none; }
+#app:not([data-mode="show"]) .panel { opacity: 0; visibility: hidden; transition: opacity 160ms ease, visibility 0s 160ms; }
 #app[data-mode="drive"] #stage { cursor: default; }
 
-.hud-tools { grid-area: tools; justify-self: end; }
+.corner { grid-area: tools; justify-self: end; }
 .clock, .speed { font-size: 2.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .clock { grid-area: clock; }
 .speed { grid-area: speed; text-align: right; }
@@ -328,15 +334,39 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .pedal[data-on] { background: var(--ink); color: var(--paper); transform: scale(0.95); }
 @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
 
+/* 앞서가는 유령차의 이름 */
+.ghost-tag { position: absolute; left: 0; top: 0; z-index: 1; padding: 0 9px; border-radius: 999px; background: rgb(12 14 16 / 0.62); color: #fff; font-size: 0.8125rem; line-height: 26px; font-weight: 500; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 200ms ease; }
+.ghost-tag[data-on="true"] { opacity: 1; }
+
+/* ---- 순위: 전시 화면과, 한 바퀴를 마친 화면에서 같이 쓴다 */
+.board { position: absolute; inset: auto 0 0; outline: none; }
+.board h2 { font-size: 1.125rem; }
+.rows { position: relative; display: grid; margin-top: 6px; max-height: min(208px, 34vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.rows::-webkit-scrollbar { display: none; }
+.row { position: relative; display: grid; grid-template-columns: 1.75em minmax(0, 1fr) auto; align-items: center; min-height: 40px; font-size: 0.9375rem; font-variant-numeric: tabular-nums; color: var(--muted); cursor: pointer; transition: color 160ms ease; }
+.row input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.who { justify-self: start; position: relative; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 28px; }
+.who::after { content: ""; position: absolute; inset: auto 0 1px; height: 1.5px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform 260ms var(--out); }
+.row:has(input:checked) { color: var(--ink); }
+.row:has(input:checked) .who::after { transform: scaleX(1); }
+.row[data-kind="me"] { color: var(--ink); font-weight: 700; }
+.hint { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 32px; font-size: 0.8125rem; color: var(--muted); }
+.hint .tab { font-size: 0.8125rem; min-height: 32px; text-decoration: underline; text-underline-offset: 4px; }
+.hint .tab::after { content: none; }
+.actions { display: flex; align-items: center; gap: 22px; min-height: 52px; }
+.sender label { display: block; margin-top: 10px; font-size: 0.9375rem; color: var(--muted); }
+.sender input { width: 100%; max-width: 320px; height: 48px; margin-bottom: 14px; padding: 0; border: 0; border-bottom: 1.5px solid var(--ink); border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 1.25rem; font-weight: 600; outline: none; }
+.sender input::placeholder { color: var(--muted); opacity: 0.75; font-weight: 400; }
+
 /* ---- 초점과 마우스 */
-:is(.tab, .go, .quiet, .whole, .retry):focus-visible, :is(.tab, .slot, .swatch):has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+:is(.tab, .go, .quiet, .whole, .retry):focus-visible, :is(.tab, .slot, .swatch, .row):has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
 :is(.tab, .slot, .quiet, .whole, .retry):focus-visible, :is(.tab, .slot):has(input:focus-visible) { border-radius: 3px; }
 .garage .slot:has(input:focus-visible) { outline-offset: -2px; }
 .swatch:has(input:focus-visible) { border-radius: 50%; outline-offset: -4px; }
-#app[data-mode="show"] #stage:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
+#app:not([data-mode="drive"]) #stage:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 
 @media (hover: hover) and (pointer: fine) {
-  :is(.tab, .slot):hover { color: var(--ink); }
+  :is(.tab, .slot, .row):hover { color: var(--ink); }
   .slot:hover img { opacity: 1; }
   .go:hover { opacity: 0.86; }
   .quiet[href]:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
@@ -346,8 +376,8 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 @media (min-width: 600px) {
   :root { --edge: 40px; }
   .top { padding-top: 20px; }
-  .panel { padding-bottom: 20px; }
-  .tabs, .hud-tools { gap: 28px; }
+  :is(.panel, .board) { padding-bottom: 20px; }
+  .tabs, .corner { gap: 28px; }
   .tab::before { inset: 0 min(-14px, calc((100% - var(--hit)) / 2)); }
   .garage { gap: 22px; }
   .slot { flex: none; width: 116px; max-width: none; }
@@ -356,13 +386,16 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 /* 넓은 화면: 이름은 왼쪽, 고르는 것은 오른쪽 */
 @media (min-width: 1000px) and (min-height: 481px) {
   .panel { grid-template: "name name name" auto "about paints go" auto "cars tools tools" auto / minmax(0, 1fr) auto auto; column-gap: 24px; row-gap: 14px; }
-  h2 { font-size: 2.5rem; margin-bottom: -10px; }
+  .panel h2 { font-size: 2.5rem; margin-bottom: -10px; }
   .about { display: flex; align-items: baseline; gap: 20px; align-self: center; }
   #car-line { margin-top: 0; font-size: 1rem; }
   .paints { margin-left: 0; }
   .tools { align-self: end; gap: 44px; }
   .garage { margin-right: 0; padding-right: 0; }
   .clock, .speed { font-size: 3rem; }
+  .board { right: auto; width: calc(400px + var(--edge) * 2); }
+  .board::before { right: -280px; mask-image: linear-gradient(90deg, #000 40%, transparent); }
+  .rows { max-height: 248px; }
 }
 
 /* 낮고 넓은 화면(가로로 든 휴대폰): 두 줄로 줄이고 옆모습은 뺀다 */

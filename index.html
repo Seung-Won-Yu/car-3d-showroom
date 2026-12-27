@@ -27,22 +27,33 @@
 
       <header class="top">
         <h1>쇼룸</h1>
-        <div class="hud-tools hud">
+        <div class="corner" data-in="show">
+          <button id="ranks" class="tab" type="button">순위</button>
+          <button id="photo" class="tab" type="button">사진</button>
+        </div>
+        <div class="corner" data-in="board">
+          <button id="board-close" class="tab" type="button">닫기</button>
+        </div>
+        <div class="corner" data-in="drive">
           <button id="cockpit" class="tab" type="button" aria-pressed="false">운전석</button>
           <button id="sound" class="tab" type="button" aria-pressed="true">소리</button>
           <button id="again" class="tab" type="button">처음부터</button>
           <button id="leave" class="tab" type="button">나가기</button>
         </div>
-        <p class="clock hud"><span id="lap">0.0</span><span class="unit">초</span></p>
-        <p class="speed hud"><span id="speed">0</span><span class="unit">km/h</span></p>
-        <p id="lap-gate" class="gate hud"></p>
-        <p id="lap-note" class="note hud" role="status"></p>
-        <svg id="map" class="map hud" aria-hidden="true"><path class="under" /><path /><line /><circle class="ghost" r="2.8" /><circle class="me" r="3.4" /></svg>
+        <div class="corner" data-in="result">
+          <button id="result-leave" class="tab" type="button">나가기</button>
+        </div>
+        <p class="clock" data-in="drive result"><span id="lap">0.0</span><span class="unit">초</span></p>
+        <p class="speed" data-in="drive"><span id="speed">0</span><span class="unit">km/h</span></p>
+        <p id="lap-gate" class="gate" data-in="drive"></p>
+        <p id="lap-note" class="note" data-in="drive result" role="status"></p>
+        <svg id="map" class="map" data-in="drive" aria-hidden="true"><path class="under" /><path /><line /><circle class="ghost" r="2.8" /><circle class="me" r="3.4" /></svg>
       </header>
 
-      <svg id="way" class="way hud" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 34 38 31 38 56 26 56 26 31 12 34Z" /></svg>
+      <p id="tag" class="ghost-tag" data-in="drive" aria-hidden="true"></p>
+      <svg id="way" class="way" data-in="drive" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8 52 34 38 31 38 56 26 56 26 31 12 34Z" /></svg>
 
-      <div class="pad hud" aria-hidden="true">
+      <div class="pad" data-in="drive" aria-hidden="true">
         <div id="wheel-pad" class="steer"><i></i></div>
         <div class="pedals"><span id="pedal-hand" class="pedal hand">드리프트</span><span id="pedal-brake" class="pedal">멈춤</span><span id="pedal-gas" class="pedal">가속</span></div>
       </div>
@@ -66,6 +77,25 @@
           </div>
         </div>
       </div>
+
+      <section id="board" class="board" data-in="board result" tabindex="-1" aria-labelledby="board-title">
+        <h2 id="board-title"></h2>
+        <fieldset id="rows" class="rows"><legend>같이 달릴 상대</legend></fieldset>
+        <div class="hint"><p id="board-note" role="status"></p><button id="forget" class="tab" type="button" hidden>이 기록 지우기</button></div>
+        <div id="board-actions" class="actions">
+          <button id="race" class="go" type="button">달려 보기</button>
+          <button id="watch" class="tab" type="button">다시 보기</button>
+          <button id="send" class="tab" type="button">내 기록 보내기</button>
+        </div>
+        <form id="sender" class="sender" hidden>
+          <label for="sender-name">친구에게 보일 이름</label>
+          <input id="sender-name" type="text" maxlength="10" autocomplete="nickname" enterkeyhint="send" placeholder="비워 두어도 돼요" />
+          <div class="actions">
+            <button class="go" type="submit">링크 보내기</button>
+            <button id="sender-cancel" class="tab" type="button">취소</button>
+          </div>
+        </form>
+      </section>
     </main>
     <script type="module" src="/src/main.js"></script>
   </body>
