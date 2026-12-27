@@ -17,7 +17,7 @@ import {
   Vector3,
 } from "three";
 import { Course } from "./course.js";
-import { clamp, mix, paced, smooth, wrap } from "./motion.js";
+import { clamp, ease, mix, paced, smooth, wrap } from "./motion.js";
 import { routeOf } from "./route.js";
 
 export const ACROSS = 9.6; // 그림자 그림이 덮는 너비의 절반(m)
@@ -242,10 +242,11 @@ let noise; // 네 길이 같이 쓴다
 export class Land extends Course {
   // name: 길 이름이자 파일이 든 폴더, place: 화면 색과 차가 받는 빛, shaders: { air, land, road, sky, thing } 셰이더, sheet: { tiles, grass }
   // 땅(land.glb)과 물건(things.glb)은 shaders에 land와 thing이 있는 길에서만 받는다. low는 따라가는 카메라를 낮추는 각도
-  constructor(stage, { name, place, shaders, sheet, low = 0, opening = 1.7 }) {
+  constructor(stage, { name, place, shaders, sheet, low = 0 }) {
     super(routeOf(name));
-    Object.assign(this, { stage, name, place, shaders, sheet, low, opening });
+    Object.assign(this, { stage, name, place, shaders, sheet, low });
     this.lit = 0; // 불빛 아래를 지나는 정도
+    this.sun = 1; // 해가 드는 정도
     // ride: 차가 있는 높이, 길의 기울기, 풀을 눕히는 바람
     Object.assign(this.look, { time: { value: 0 }, still: { value: 1 }, ride: { value: new Vector3() }, size: { value: new Vector3(2, 1.3, 4.5) }, grain: { value: null }, shadow: { value: null }, leaves: { value: null }, pivot: { value: new Vector3() }, axle: { value: new Vector3(0, 0, 1) } });
     this.scenery = new Group();
@@ -435,8 +436,9 @@ export class Land extends Course {
     this.look.size.value.set(...size);
   }
 
-  glow() {
-    return this.lit;
+  // 차가 받는 낮의 빛. 나무 그늘에서는 줄어든다
+  get daylight() {
+    return mix(0.6, 1.08, this.sun);
   }
 
   // 길 가운데에서 그쪽 벽까지의 거리. 벽이 없으면 Infinity
@@ -457,6 +459,7 @@ export class Land extends Course {
   step(dt, state) {
     const { look } = this;
     const alive = super.step(dt, state);
+    this.sun = mix(this.sun, this.sunAt(state.on), ease(12, dt));
     look.time.value += dt;
     look.still.value = state.calm ? 0 : 1;
     look.ride.value.set(state.on.y, state.on.slope * Math.cos(state.on.heading - state.heading), smooth(Math.abs(state.ahead), 4, 30));

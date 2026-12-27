@@ -6,18 +6,19 @@
 // drive: 시승에서 느껴지는 차이. 실제 제원이 아니라 몰아 보는 맛을 정한 값이다.
 //        pull 가속, stop 감속, top 가장 빠른 속도(m/s), grip 옆으로 버티는 힘, loose 가속하며 돌 때 뒤가 흐르는 정도,
 //        quick 핸들이 꺾이는 빠르기, soft 차체가 기우는 정도
-// place: 차가 서 있는 곳의 빛. light는 studio.js의 조명, top과 haze와 floor는 하늘과 지평선과 바닥 색, deep은 배경이 어두워서 흰 글자를 쓴다는 뜻. night는 밤의 지평선 색, lamp는 시승 코스의 가로등 색
-// road: 달리는 길(route.js)
+// road: 서 있고 달리는 길(site.js). 하늘과 바닥 색, 차가 받는 빛도 길을 따른다
 // engine: 기어마다 끝까지 찼을 때의 속도(m/s)와 회전수. 전기차는 기어가 하나다. voice는 소리 종류
 const deg = (value) => (value * Math.PI) / 180;
 
-const exterior = { az: deg(38), pol: deg(77), portrait: { az: deg(30), pol: deg(71) }, target: [0, 0.6, 0], fov: 26, zoom: [0.42, 1.2], polRange: [deg(28), deg(88)], spin: true };
+// 길과 하늘이 함께 보이게 낮은 자리에서 본다. 세로 화면은 화각을 넓혀야 차가 작아지지 않으면서 카메라가 길을 벗어나지 않는다.
+const exterior = { az: deg(38), pol: deg(84), portrait: { pol: deg(81), fov: 48 }, target: [0, 0.6, 0], fov: 30, zoom: [0.42, 1.2], polRange: [deg(28), deg(88)], spin: true };
 const cabin = { az: Math.PI, pol: deg(80), fov: 58, portrait: { fov: 74 }, look: true, zoom: [0.5, 1.1], polRange: [deg(52), deg(128)] };
 const wheel = { az: deg(62), pol: deg(80), fov: 26, dist: 2.6, zoom: [0.65, 1.7], polRange: [deg(58), deg(88)], azRange: [deg(-58), deg(58)] };
-const see = (az, pol, dist, more) => ({ ...exterior, az: deg(az), pol: deg(pol), dist, portrait: undefined, spin: false, zoom: [0.5, 1.8], ...more });
+const see = (az, pol, dist, more) => ({ ...exterior, az: deg(az), pol: deg(pol), dist, fov: 26, portrait: undefined, spin: false, zoom: [0.5, 1.8], ...more });
 // 세로 화면은 좌우가 좁아서 차 가운데 쪽으로 조금 옮겨 앉아 계기판과 콘솔이 함께 보이게 한다.
-const views = (eye, hub, more) => ({
-  exterior,
+// front는 처음 보여 주는 각도. 그 길에서 가장 볼 만한 풍경이 차 뒤에 오게 고른다.
+const views = (front, eye, hub, more) => ({
+  exterior: { ...exterior, az: deg(front) },
   interior: { ...cabin, target: eye, portrait: { ...cabin.portrait, target: [eye[0] * 0.82, eye[1], eye[2]] }, ...more?.interior },
   // 가운데로 가는 쪽이 아니라 바퀴가 보이는 바깥쪽에서 본다.
   wheel: { ...wheel, az: Math.sign(hub[0]) * wheel.az, target: hub, ...more?.wheel },
@@ -47,7 +48,6 @@ export const cars = [
     size: [2.03, 1.31, 4.53],
     doorAngle: deg(62),
     paints: [paints.silver, paints.red, paints.yellow, paints.blue, paints.black],
-    place: { light: "studio", top: "#e6e9ea", haze: "#f3f4f4", floor: "#c4c9cc", night: "#111416", lamp: 0xfff4e4 },
     road: "pass",
     drive: { feel: "세게 튀어 나가고 단단히 붙어요.", pull: 10.5, stop: 14, top: 36, grip: 12.6, loose: 0.05, quick: 3, soft: 0.8 },
     engine: { voice: "flat6", gears: [10, 16, 22.5, 30, 38], idle: 900, redline: 7200 },
@@ -57,7 +57,7 @@ export const cars = [
       { id: "engine", name: "엔진", at: [0, 0.97, -1.7], face: [0, 0.8, -0.6], see: see(180, 58, 2.8), text: "이 아래에 6기통 엔진과 터보 두 개가 들어 있어요." },
       { id: "wheels", name: "앞뒤가 다른 바퀴", at: [0.95, 0.36, -1.21], face: [1, 0, 0], see: see(118, 80, 2.4), text: "앞은 20인치, 뒤는 21인치예요. 타이어도 뒤가 더 넓어요." },
     ],
-    views: views([0.345, 1.03, -0.2], [0.93, 0.35, 1.25]),
+    views: views(33, [0.345, 1.03, -0.2], [0.93, 0.35, 1.25]),
   },
   {
     id: "falcon",
@@ -69,7 +69,6 @@ export const cars = [
     size: [2.09, 1.37, 4.81],
     doorAngle: deg(62),
     paints: [paints.orange, paints.yellow, paints.red, paints.white, paints.black],
-    place: { light: "dusk", top: "#a9c0c9", haze: "#efe2cf", floor: "#b3a08d", night: "#1f150e", lamp: 0xffb367 },
     road: "dust",
     drive: { feel: "묵직하고 뒤가 잘 흘러요.", pull: 7, stop: 9, top: 32, grip: 9.6, loose: 0.34, quick: 2, soft: 1.9 },
     engine: { voice: "v8", gears: [11, 18, 26, 35], idle: 750, redline: 5600 },
@@ -78,7 +77,7 @@ export const cars = [
       { id: "engine", name: "V8 엔진", at: [0, 0.72, 2.25], face: [0, 0, 1], see: see(8, 80, 3.2), text: "이 안에 5.8리터 V8 엔진이 들어가요." },
       { id: "film", name: "영화 속 그 차", at: [0.91, 0.94, -1.3], face: [0.9, 0.4, 0], see: see(118, 76, 5.4), act: "black", text: "영화 매드맥스의 추격차가 1973년 XB 팰컨 GT예요. 검은색으로 칠해 봤어요." },
     ],
-    views: views([-0.36, 1.12, -0.12], [-0.93, 0.337, 1.51]),
+    views: views(40, [-0.36, 1.12, -0.12], [-0.93, 0.337, 1.51]),
   },
   {
     id: "n74",
@@ -91,7 +90,6 @@ export const cars = [
     doorAngle: deg(60),
     paints: [paints.silver, paints.white, paints.blue, paints.red, paints.black],
     road: "city",
-    place: { light: "concrete", top: "#414c55", haze: "#756d69", floor: "#393f45", deep: true, night: "#101a20", lamp: 0xdcebff },
     drive: { feel: "밟는 대로 바로 나가고 뒤가 살짝 흘러요.", pull: 9, stop: 12.5, top: 34, grip: 11.8, loose: 0.2, quick: 2.8, soft: 0.8 },
     engine: { voice: "sport", gears: [36], idle: 0, redline: 12000 },
     spots: [
@@ -100,7 +98,7 @@ export const cars = [
       { id: "motors", name: "뒷바퀴 모터", at: [0.99, 0.367, -1.304], face: [1, 0, 0], see: see(116, 80, 2.5), text: "모터 두 개가 왼쪽과 오른쪽 뒷바퀴를 따로 굴려요." },
       { id: "fuel", name: "수소와 배터리", at: [0.45, 0.98, -1.75], face: [0, 0.8, -0.5], see: see(148, 62, 3.8), text: "수소로 만든 전기와 배터리를 함께 쓰는 차예요." },
     ],
-    views: views([0.37, 1.04, -0.17], [0.94, 0.367, 1.514]),
+    views: views(36, [0.37, 1.04, -0.17], [0.94, 0.367, 1.514]),
   },
   {
     id: "hondae",
@@ -113,7 +111,6 @@ export const cars = [
     doorAngle: deg(58),
     paints: [paints.white, paints.blue, paints.yellow, paints.red, paints.black],
     road: "coast",
-    place: { light: "morning", top: "#a4cadc", haze: "#eaf1f2", floor: "#b2c0c4", night: "#0e1626", lamp: 0xffe3b8 },
     drive: { feel: "가볍고 작게 돌아요.", pull: 6.4, stop: 11, top: 26, grip: 10.4, loose: 0, quick: 3.6, soft: 1.3 },
     engine: { voice: "city", gears: [28], idle: 0, redline: 12000 },
     spots: [
@@ -122,6 +119,6 @@ export const cars = [
       { id: "handle", name: "숨은 손잡이", at: [0.83, 0.87, -0.16], face: [1, 0.2, 0], see: see(66, 76, 3.8), act: "doors", text: "차 열쇠를 들고 다가가면 손잡이가 튀어나와요." },
       { id: "motor", name: "뒷바퀴 굴림", at: [0.84, 0.32, -1.2], face: [1, 0, 0], see: see(116, 80, 2.5), text: "모터가 뒤에 있어서 뒷바퀴를 굴려요." },
     ],
-    views: views([0.34, 1.2, -0.16], [0.72, 0.325, 1.25]),
+    views: views(47, [0.34, 1.2, -0.16], [0.72, 0.325, 1.25]),
   },
 ];

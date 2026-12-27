@@ -7,6 +7,7 @@ import { parked } from "./gauges.js";
 import { RearView } from "./mirror.js";
 import { mix, moving, nextFrame, paced, smooth, spring } from "./motion.js";
 import { Rig } from "./rig.js";
+import { Site } from "./site.js";
 import { Studio } from "./studio.js";
 
 const MIN_RATIO = 1.5;
@@ -22,6 +23,7 @@ export class Stage {
     this.studio = new Studio(this.renderer);
     this.rear = new RearView(this.renderer);
     this.scene = new Scene();
+    this.site = new Site(this, calm);
     this.camera = new PerspectiveCamera(28, 1, 0.05, 240);
     this.rig = new Rig(this.camera);
     this.pilot = this.rig; // 카메라를 맡은 쪽. 시승할 때는 Drive가 넘겨받는다.
@@ -44,7 +46,6 @@ export class Stage {
     this.slow = 0;
     this.steady = 0;
     this.tick = this.tick.bind(this);
-    this.light();
     // 휴대폰에서 다른 앱에 다녀오면 GPU에 올린 것이 사라질 수 있다. 모델과 이미지는 저절로 다시 올라가지만 조명은 다시 구워야 한다.
     canvas.addEventListener("webglcontextrestored", () => {
       this.studio.renew();
@@ -65,6 +66,7 @@ export class Stage {
   }
 
   async build(spec, onProgress) {
+    if (!this.scene.environment) this.shine(spec); // 조명이 있어야 셰이더가 제대로 만들어진다
     const base = `${import.meta.env.BASE_URL}cars/${spec.id}/`;
     const [gltf, floor] = await Promise.all([
       this.gltf.loadAsync(`${base}car.glb`, (event) => onProgress?.(Math.min(1, event.loaded / spec.bytes))),
@@ -138,9 +140,15 @@ export class Stage {
     car.arrive(roll ? 2.6 : 0);
     this.scene.add(car.root);
     this.rig.size = car.spec.size;
-    this.studio.use(car.spec.place.light);
-    this.light();
+    this.site.show(car.spec);
+    this.shine(car.spec);
     this.wake();
+  }
+
+  // 그 차가 서는 곳의 조명으로 바꾼다.
+  shine(spec) {
+    this.studio.use(this.site.of(spec).place.light);
+    this.light();
   }
 
   // 얼마나 멀리까지 그릴지(m)
@@ -165,17 +173,18 @@ export class Stage {
   light() {
     const { dark } = this.now;
     const { studio, inside } = this;
-    const place = this.pilot.place ?? this.car?.spec.place;
-    const daylight = this.pilot.daylight ?? 1;
-    const night = dark > 0.5;
-    const lamp = (this.pilot.glow ?? 0) * dark; // 가로등 아래를 지나는 순간
+    const { place, daylight = 1, lit = 0 } = this.site.course ?? {};
+    const night = dark > 0.5 && !place?.deep;
+    const lamp = lit * dark; // 가로등 아래에 있는 만큼 밝아진다
     if (inside) {
       // 실내는 밤에도 낮 조명을 낮춰서 쓴다. 가는 등만 남기면 핸들과 좌석이 보이지 않는다.
       this.scene.environment = studio.day.texture;
       this.scene.environmentIntensity = (mix(1.9, place?.deep ? 1.5 : 0.85, smooth(dark, 0, 0.8)) + lamp * 0.8) * mix(daylight, 1, dark);
     } else {
       this.scene.environment = (night ? studio.night : studio.day).texture;
-      this.scene.environmentIntensity = (night ? 1.4 + lamp * 1.6 : daylight) * Math.max(0.03, night ? smooth(dark, 0.55, 1) : 1 - smooth(dark, 0, 0.45));
+      this.scene.environmentIntensity = night ? (1.4 + lamp * 1.6) * mix(0.35, 1, smooth(dark, 0.5, 1)) : daylight * mix(1, 0.15, smooth(dark, 0, 0.5));
+      // 도심은 밤에도 간판과 가로등이 차를 비춘다
+      if (place?.deep) this.scene.environmentIntensity = mix(daylight, 0.5 + lit * 0.3, dark);
     }
     this.car?.setLights(smooth(dark, 0.4, 0.62), this.pilot.lamps);
     if (place) this.rear.tint(place, dark);
@@ -248,7 +257,10 @@ export class Stage {
     const dt = Math.max(1, Math.min(interval, 50)) / 1000;
 
     let alive = this.pilot.step(dt);
-    if (this.pilot === this.rig) alive = this.car.step(dt, this.calm.matches) || alive;
+    if (this.pilot === this.rig) {
+      alive = this.car.step(dt, this.calm.matches) || alive;
+      alive = this.site.step(dt) || alive;
+    }
     if (moving(this, "dark", Number(this.dark))) {
       spring(this, "dark", Number(this.dark), 5.5, dt);
       alive = true;
@@ -257,8 +269,8 @@ export class Stage {
     alive = this.car.gauges.show(this.pilot.dash ?? parked(), { seated: this.inside, now }) || alive;
 
     this.useRatio(alive ? this.motionRatio : this.full);
-    this.rear.draw(this.scene, this.car, this.camera, this.inside && this.pilot !== this.rig);
-    this.pilot.reflect?.(this.camera);
+    this.rear.draw(this.scene, this.car, this.camera, this.inside && this.site.open);
+    if (this.site.open) this.site.course.reflect?.(this.camera);
     this.renderer.render(this.scene, this.camera);
     this.onDraw?.();
 

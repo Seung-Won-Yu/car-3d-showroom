@@ -73,17 +73,14 @@ export class Cockpit {
 
   // 떠나기 전에 꼭 있어야 하는 것
   load() {
-    return this.drive.load();
+    return this.stage.site.load(this.stage.car.spec);
   }
 
   // 한가할 때 미리 해 두는 준비
   async prepare() {
+    await this.load();
     await this.drive.prepare();
     await this.sound.prepare(this.stage.car.spec.engine.voice);
-  }
-
-  keep(specs) {
-    this.drive.keep(specs);
   }
 
   start(cockpit) {

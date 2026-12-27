@@ -114,11 +114,10 @@ function setDark(on) {
 
 // 배경은 차가 서 있는 곳을 따라간다. 차가 사라졌다 나타나는 동안 색이 이어서 바뀐다.
 function tint() {
-  const place = (cockpit.on && cockpit.drive.place) || spec.place;
+  const { place } = stage.site.of(spec);
   for (const part of ["top", "haze", "floor"]) app.style.setProperty(`--day-${part}`, place[part]);
   app.style.setProperty("--night-haze", place.night);
   app.dataset.deep = String(Boolean(place.deep));
-  app.dataset.wild = String(place !== spec.place); // 풍경 속을 달리는 중. 글자 뒤에 안개를 깐다
   $('meta[name="theme-color"]').content = stage.dark ? "#08090a" : place.top;
 }
 
@@ -203,7 +202,7 @@ async function pickCar(id, { first = false, paint } = {}) {
     const car = await stage.load(spec, first ? progress : undefined);
     await shown;
     if (mine !== turn) return;
-    stage.studio.brew(spec.place.light);
+    stage.studio.brew(stage.site.of(spec).place.light);
     await faded;
     if (mine !== turn) return;
     clearTimeout(late);
@@ -217,7 +216,8 @@ async function pickCar(id, { first = false, paint } = {}) {
     app.dataset.ready = "true";
     performance.mark(`car:${id}`);
     // 휴대폰에서는 메모리가 넘치지 않게 지금 차와 옆 차만 남긴다.
-    if (handheld.matches) for (const holder of [stage, cockpit]) holder.keep([spec, ...beside(spec)]);
+    if (handheld.matches) for (const holder of [stage, stage.site]) holder.keep([spec, ...beside(spec)]);
+    if (!saving()) stage.site.load(spec).catch((error) => console.warn(error)); // 길은 받는 대로 차 둘레부터 펼쳐진다
     preload();
   } catch (error) {
     clearTimeout(late);
@@ -253,7 +253,7 @@ async function preload() {
   for (const car of beside(mine)) {
     await idle();
     if (!free()) return;
-    await stage.load(car).catch(() => {});
+    await stage.load(car).then(() => stage.site.load(car)).catch(() => {});
   }
 }
 
@@ -391,7 +391,7 @@ function start() {
   cockpit = new Cockpit(stage, calm, { onLeave: leaveDrive, onSeat: takeSeat });
   spots = new Spots($("#spots"), stage, showSpot);
   stage.onDraw = () => {
-    const covered = String(cockpit.on && cockpit.drive.covered);
+    const covered = String(stage.site.covered);
     if (app.dataset.covered !== covered) app.dataset.covered = covered;
     if (app.dataset.mode === "show" && view === "exterior") spots.place();
   };

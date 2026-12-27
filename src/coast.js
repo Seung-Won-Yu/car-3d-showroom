@@ -94,7 +94,7 @@ const ROAD = `
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
-    vec4 fine = texture2D(grain, world.xz * 0.9), wide = texture2D(grain, world.xz * 0.043), near = texture2D(grain, world.xz * 0.21), mid = texture2D(grain, vec2(at.x * 0.13, at.y * 0.017));
+    vec4 fine = texture2D(grain, world.xz * 0.9), wide = texture2D(grain, world.xz * 0.043), near = texture2D(grain, world.xz * 0.21), mid = texture2D(grain, vec2(at.x * 0.13, every(59.0)));
     float close = smoothstep(28.0, 3.0, far);
     float hill = smoothstep(0.75, 0.95, world.y + (mid.g - 0.5) * 0.1);
     float rut = (abs(abs(at.x - at.z * 7.0) - 0.82) - 0.02) / 0.42;
@@ -102,12 +102,12 @@ const ROAD = `
 
     vec3 tar = vec3(0.138, 0.140, 0.142) * (0.78 + wide.g * 0.4 + (mid.b - 0.5) * 0.4) * (1.0 - worn * 0.14);
     tar *= mix(1.0, 0.55 + fine.r * 0.9, close * 0.8);
-    float patch_ = smoothstep(0.6, 0.62, texture2D(grain, vec2(floor(at.y / 7.0) * 0.171, floor(at.x / 1.6 + 8.0) * 0.231)).r);
+    float patch_ = smoothstep(0.6, 0.62, texture2D(grain, vec2(floor(every(7.0)) * 0.171, floor(at.x / 1.6 + 8.0) * 0.231)).r);
     tar *= 1.0 - patch_ * 0.24;
 
     vec3 slab = vec3(0.375, 0.362, 0.330) * (0.70 + wide.g * 0.34 + (mid.b - 0.5) * 0.35 + (near.g - 0.5) * 0.26) * (1.0 - worn * 0.13);
     slab *= mix(1.0, 0.76 + fine.r * 0.46, close * 0.7);
-    slab *= 1.0 - stripe(mod(at.y + 2.5, 5.0) - 2.5, 0.018) * 0.55; // 이음매
+    slab *= 1.0 - stripe((fract(every(5.0) + 0.5) - 0.5) * 5.0, 0.018) * 0.55; // 이음매
     vec2 cell = vec2(at.x + 0.17 * mod(floor(at.y / 0.30), 2.0), at.y);
     float ring = length(fract(cell / vec2(0.34, 0.30)) * vec2(0.34, 0.30) - vec2(0.17, 0.15));
     slab *= 1.0 - stripe(ring - 0.09, 0.013) * smoothstep(2.5, 2.3, abs(at.x)) * smoothstep(20.0, 7.0, far) * 0.32;

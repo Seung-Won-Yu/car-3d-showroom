@@ -1,12 +1,8 @@
 // 시승: 차를 움직이는 물리, 따라가는 카메라, 한 바퀴 기록.
 import { Quaternion, Vector3 } from "three";
-import { City } from "./city.js";
-import { Coast } from "./coast.js";
-import { Dust } from "./dust.js";
 import { Engine } from "./engine.js";
 import { Ghost, Trail } from "./ghost.js";
 import { clamp, ease, mix, smooth, spring, wrap } from "./motion.js";
-import { Pass } from "./pass.js";
 import { aim } from "./rig.js";
 
 const STEP = 1 / 120; // 물리는 화면 주사율과 상관없이 늘 같은 간격으로 계산한다
@@ -16,7 +12,6 @@ const CONE = 1; // 고깔 하나에 더하는 시간(초)
 const MISSED = 3; // 지나친 게이트 하나에 더하는 시간. 질러가는 것보다 늘 손해다
 const OFF = 0.7; // 길 끝에서 이만큼 벗어나면 길 밖이다(m)
 const GRAVITY = 9.81;
-const COURSES = { pass: Pass, dust: Dust, city: City, coast: Coast };
 const ROUGH = { pace: 9, drag: 1.3, grip: 0.62 }; // 길 밖: 이 속도까지는 갈 수 있고, 그 위로는 속도가 빠르게 준다
 
 const X = new Vector3(1, 0, 0);
@@ -29,7 +24,6 @@ export class Drive {
     this.stage = stage;
     this.calm = calm;
     this.onEvent = onEvent;
-    this.courses = {};
     this.ghost = new Ghost();
     this.best = null; // 이 차의 최고 기록 { time, splits, path }. 유령차가 path를 따라 달린다
     this.input = { steer: 0, gas: 0, brake: 0, hand: 0 };
@@ -37,64 +31,27 @@ export class Drive {
     this.brake = 0;
   }
 
-  // 그 차가 달리는 코스
-  courseOf({ road }) {
-    return (this.courses[road] ??= new COURSES[road](this.stage));
-  }
-
-  // 남길 차의 길만 두고 나머지는 메모리에서 내린다.
-  keep(specs) {
-    for (const [road, course] of Object.entries(this.courses)) {
-      if (specs.some((spec) => spec.road === road)) continue;
-      delete this.courses[road];
-      const done = () => {
-        this.stage.release(course);
-        course.glass?.target.dispose();
-      };
-      Promise.resolve(course.ready ?? course.loading).then(done, () => {});
-    }
-  }
-
-  // 떠나기 전에 꼭 있어야 하는 것. 셰이더까지 만들고 떠나야 풍경이 걷히는 동안 끊기지 않는다
-  async load() {
-    const course = this.courseOf(this.stage.car.spec);
-    await course.load();
-    await this.warm(course);
-  }
-
-  warm(course) {
-    return (course.ready ??= this.stage.prepare(course.root));
-  }
-
-  // 처음 출발하는 순간 끊기지 않도록 한가할 때 코스를 받아 두고, 셰이더와 유령차 모양을 만들어 둔다.
+  // 처음 출발하는 순간 끊기지 않도록 한가할 때 유령차 모양과 셰이더를 만들어 둔다.
   async prepare() {
     const { stage } = this;
     const { car } = stage;
-    const course = this.courseOf(car.spec);
-    await course.load();
-    await this.warm(course);
     this.ghostReady ??= stage.prepare(this.ghost.root);
     await this.ghostReady;
     stage.renderer.initRenderTarget(stage.rear.target);
-    if (stage.car === car) stage.studio.brew(course.place.light);
     await this.ghost.shape(car);
   }
 
   start({ cockpit = false } = {}) {
     const { stage } = this;
     this.car = stage.car;
-    const course = (this.course = this.courseOf(this.car.spec));
+    const { course } = stage.site;
+    this.course = course;
     course.root.add(this.ghost.root);
-    this.moved = false; // 코스의 빛으로 바꿨는지
-    this.sun = 1;
     this.feel = this.car.spec.drive;
     this.engine = new Engine(this.car.spec.engine);
     this.ghost.wear(this.car);
     this.cockpit = cockpit;
-    course.level = this.calm.matches ? 1 : 0;
-    course.wear(this.car.spec);
-    this.car.setAloft(true);
-    stage.reach(900);
+    course.racing = true;
     this.car.dry();
     // 카메라는 보던 자리에서 이어서 차 뒤로 돌아간다.
     this.now = { ...stage.rig.now };
@@ -102,7 +59,6 @@ export class Drive {
     this.from = { x: this.now.x, z: this.now.z };
     this.lead = 0;
     this.glance = 0;
-    stage.scene.add(course.root);
     stage.pilot = this;
     this.reset();
     stage.wake();
@@ -110,11 +66,9 @@ export class Drive {
 
   stop() {
     const { stage } = this;
-    stage.scene.remove(this.course.root);
     stage.pilot = stage.rig;
-    stage.studio.use(this.car.spec.place.light);
-    stage.reach(240);
-    this.car.setAloft(false);
+    this.course.root.remove(this.ghost.root);
+    this.course.rest();
     this.brake = 0;
     this.car.park();
   }
@@ -158,32 +112,6 @@ export class Drive {
   // 브레이크등과 후진등
   get lamps() {
     return { brake: this.brake, reverse: Number(this.body.ahead < -0.2) };
-  }
-
-  // 가로등 아래를 지나는 정도(0~1). 밤에 차와 실내가 잠깐 밝아진다
-  get glow() {
-    return this.course.glow(this.body);
-  }
-
-  // 코스에 딸린 하늘과 바닥 색
-  get place() {
-    return this.course.place;
-  }
-
-  // 화면을 그리기 직전에: 젖은 길에 비칠 풍경을 먼저 그린다
-  reflect(view) {
-    this.course.reflect?.(view);
-  }
-
-  // 풍경이 화면을 다 덮었는지. 그 뒤로는 캔버스 뒤의 하늘이 필요 없다
-  get covered() {
-    return this.course?.level >= 1;
-  }
-
-  // 차가 받는 빛. 코스의 빛으로 바뀌는 동안 구름이 지나가듯 어두워졌다 밝아지고, 나무 그늘에서는 줄어든다
-  get daylight() {
-    const { level } = this.course;
-    return (this.moved ? 0.3 + 0.7 * smooth(level, 0.14, 0.55) : 1 - 0.7 * smooth(level, 0, 0.14)) * mix(0.6, 1.08, this.sun);
   }
 
   get speed() {
@@ -386,11 +314,6 @@ export class Drive {
     this.brake += ((body.ahead > 0.2 && (input.brake || input.hand) ? 1 : 0) - this.brake) * ease(24, dt);
     const dark = smooth(stage.now.dark, 0.3, 1);
     const floor = course.step(dt, { ...body, dark, on: this.on, calm: this.calm.matches });
-    this.sun = mix(this.sun, course.sunAt(this.on), ease(12, dt));
-    if (!this.moved && course.level > 0.14) {
-      this.moved = true;
-      stage.studio.use(course.place.light, { keep: true });
-    }
     this.ghost.follow(this.best?.path, this.running ? this.time : 0, body, course.place.deep ? 1 : dark, course);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     const looking = this.cockpit ? this.sit(dt) : this.follow(dt);

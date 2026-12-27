@@ -34,31 +34,35 @@ const BEAM = `
 
 // 길에 칠한 선. at은 (길 가운데에서 왼쪽으로 떨어진 거리, 출발선에서 온 거리, 굽은 정도)
 export const PAINT = `
-  uniform float goal, beat, lap; varying vec3 at;
+  uniform float goal, beat, lap, race; varying vec3 at;
   float stripe(float d, float w) {
     float soft = max(fwidth(d), 1e-4);
     return (1.0 - smoothstep(w - soft, w + soft, abs(d))) * min(1.0, 2.0 * w / soft);
   }
+  // 길을 gap마다 나눈 자리. 한 바퀴 돌아 출발선에서 무늬가 이어지게 gap을 조금 늘이거나 줄인다
+  float every(float gap) { return at.y / lap * round(lap / gap); }
   float ahead(float to) { return mod(at.y - to + lap * 0.5, lap) - lap * 0.5; }
   // 출발선의 바둑무늬와 다음 게이트
   float board(float far) {
     float start = ahead(0.0);
     vec2 check = floor(vec2(at.x, start) / 0.45);
-    return step(abs(start), 0.9) * mod(check.x + check.y, 2.0) * smoothstep(60.0, 20.0, far);
+    return step(abs(start), 0.9) * mod(check.x + check.y, 2.0) * smoothstep(60.0, 20.0, far) * race;
   }
-  float gate() { return stripe(ahead(goal), 0.16 + beat * 0.5); }`;
+  float gate() { return stripe(ahead(goal), 0.16 + beat * 0.5) * race; }`;
 
 export class Course {
   constructor(route) {
     this.root = new Group();
     this.route = route;
     this.gates = route.gates;
-    this.level = 0;
-    this.opening = 0.7; // 길이 나타나는 데 걸리는 시간(초)
+    this.level = 0; // 풍경이 펼쳐진 정도
+    this.opening = 1.7; // 다 펼쳐지는 데 걸리는 시간(초)
+    this.race = 0; // 게이트와 고깔이 나타난 정도. 달릴 때만 보인다
+    this.racing = false;
     this.low = 0; // 따라가는 카메라를 이만큼 낮춰(라디안) 지평선이 보이게 한다
     this.beat = 0;
     // 길과 풍경의 셰이더가 같이 쓰는 값
-    this.look = { level: { value: 0 }, dark: { value: 0 }, goal: { value: 0 }, beat: { value: 0 }, lap: { value: route.length }, car: { value: new Vector4(0, 0, 0, 1) } };
+    this.look = { level: { value: 0 }, dark: { value: 0 }, goal: { value: 0 }, beat: { value: 0 }, lap: { value: route.length }, race: { value: 0 }, car: { value: new Vector4(0, 0, 0, 1) } };
   }
 
   // 게이트에서 길을 따라 얼마나 더 갔는지. 아직 못 갔으면 -
@@ -176,7 +180,8 @@ export class Course {
 
   poseCones() {
     const { poser } = this;
-    const grown = this.level;
+    const grown = this.race;
+    this.shells.visible = this.spots.visible = grown > 0;
     this.cones.forEach((cone, i) => {
       poser.position.copy(cone.at);
       poser.quaternion.copy(cone.turn);
@@ -216,11 +221,23 @@ export class Course {
     return count;
   }
 
+  // 달리기를 그만두고 길을 비운다.
+  rest() {
+    this.racing = false;
+    this.race = 0;
+    this.resetMarks();
+    this.resetCones();
+  }
+
   // ---- 매 프레임. 아직 움직이는 것이 있으면 true
-  step(dt, { x, z, heading, dark }) {
+  step(dt, { x, z, heading, dark, calm }) {
     let alive = false;
     if (this.level < 1) {
       this.level = Math.min(1, this.level + dt / this.opening);
+      alive = true;
+    }
+    if (this.racing && this.race < 1) {
+      this.race = calm ? 1 : Math.min(1, this.race + dt / 0.6);
       alive = true;
     }
     for (const cone of this.cones) {
@@ -250,6 +267,7 @@ export class Course {
     if (this.beat > 0.004) alive = true;
     else this.beat = 0;
     this.look.level.value = smooth(this.level, 0, 1);
+    this.look.race.value = smooth(this.race, 0, 1);
     this.look.beat.value = this.beat;
     this.look.dark.value = dark;
     this.look.car.value.set(x, z, Math.sin(heading), Math.cos(heading));

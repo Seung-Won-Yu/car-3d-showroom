@@ -76,13 +76,13 @@ const ROAD = `
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
-    vec4 fine = texture2D(grain, world.xz * 0.9), wide = texture2D(grain, world.xz * 0.043), mid = texture2D(grain, vec2(at.x * 0.13, at.y * 0.017)), near = texture2D(grain, world.xz * 0.21);
+    vec4 fine = texture2D(grain, world.xz * 0.9), wide = texture2D(grain, world.xz * 0.043), mid = texture2D(grain, vec2(at.x * 0.13, every(59.0))), near = texture2D(grain, world.xz * 0.21);
     float close = smoothstep(26.0, 3.0, far);
     float rut = (abs(abs(at.x - at.z * 9.0) - 1.85) - 0.76) / 0.36;
     float worn = exp(-rut * rut);
     vec3 tar = vec3(0.128, 0.113, 0.101) * (0.8 + wide.g * 0.36 + (mid.b - 0.5) * 0.44) * (1.0 - worn * 0.2);
     tar *= mix(1.0, 0.5 + fine.r * 1.0, close * 0.8);
-    float patch_ = smoothstep(0.6, 0.62, texture2D(grain, vec2(floor(at.y / 9.0) * 0.171, floor(at.x / 1.9 + 8.0) * 0.231)).r);
+    float patch_ = smoothstep(0.6, 0.62, texture2D(grain, vec2(floor(every(9.0)) * 0.171, floor(at.x / 1.9 + 8.0) * 0.231)).r);
     tar *= 1.0 - patch_ * 0.26;
     float crack = 1.0 - smoothstep(0.005, 0.024, abs(texture2D(grain, world.xz * 0.041).a - 0.5));
     crack = max(crack, (1.0 - smoothstep(0.004, 0.02, abs(near.a - 0.5))) * smoothstep(0.5, 0.62, wide.r));
@@ -90,7 +90,7 @@ const ROAD = `
 
     float chipped = smoothstep(0.24, 0.5, fine.g * 0.5 + near.g * 0.55 + 0.08);
     float edge = stripe(abs(at.x) - ${(half - 0.42).toFixed(2)}, 0.07) * chipped;
-    float middle = stripe(at.x, 0.065) * step(fract(at.y / 12.0), 0.42) * chipped;
+    float middle = stripe(at.x, 0.065) * step(fract(every(12.0)), 0.42) * chipped;
     float inside = 1.0 - smoothstep(${(half - 0.1).toFixed(2)}, ${half.toFixed(2)}, abs(at.x));
     float mark = max(max(edge, middle), max(board(far), gate()) * inside);
     vec3 color = mix(tar, vec3(0.66, 0.62, 0.54), mark * 0.9);
@@ -157,6 +157,7 @@ const SKY = `
     vec3 color = mix(haze, mix(vec3(0.42, 0.50, 0.55), zenith, smoothstep(0.0, 0.75, up)) * mix(1.0, 0.02, dark) + zenith * dark, 1.0 - exp(-max(0.0, up) * 6.0));
     float sun = max(0.0, dot(way, SUN));
     color += vec3(1.0, 0.66, 0.34) * (pow(sun, 7.0) * 0.3 + pow(sun, 60.0) * 0.55 + smoothstep(0.99935, 0.9997, sun) * 8.0) * (1.0 - dark);
+    vec3 air = color; // 먼 산 앞에 낀 안개. 바로 뒤 하늘과 같은 빛이라 산이 하늘보다 밝아지지 않는다
     // 새털구름
     vec2 high = way.xz / max(0.05, way.y + 0.07);
     float comb = texture2D(grain, high * vec2(0.022, 0.085) + vec2(time * 0.0002, 0.0)).b * 0.6 + texture2D(grain, high * vec2(0.06, 0.31)).g * 0.4;
@@ -183,7 +184,7 @@ const SKY = `
       float body = smoothstep(crest + soft, crest - soft, up);
       float layer = texture2D(grain, vec2(up * 7.0, f * 0.37)).g;
       vec3 rock = mix(vec3(0.30, 0.17, 0.14), vec3(0.62, 0.34, 0.19), smoothstep(0.7, -0.7, s)) * (0.8 + layer * 0.4) * (1.0 - dark) + vec3(0.0032, 0.0026, 0.0036) * dark;
-      color = mix(color, mix(rock, haze, 0.80 - f * 0.13 + smoothstep(0.035, 0.0, up) * 0.13), body);
+      color = mix(color, mix(rock, air, 0.80 - f * 0.13 + smoothstep(0.035, 0.0, up) * 0.13), body);
     }
     // 만든 땅 너머로 이어지는 벌판
     if (up < 0.002) {

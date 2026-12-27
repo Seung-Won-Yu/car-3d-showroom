@@ -46,13 +46,13 @@ const ROAD = `
     vec3 ray = world - cameraPosition;
     float far = length(ray);
     ray /= far;
-    vec4 fine = texture2D(grain, world.xz * 0.9), wide = texture2D(grain, world.xz * 0.037), mid = texture2D(grain, vec2(at.x * 0.13, at.y * 0.021)), near = texture2D(grain, world.xz * 0.19);
+    vec4 fine = texture2D(grain, world.xz * 0.9), wide = texture2D(grain, world.xz * 0.037), mid = texture2D(grain, vec2(at.x * 0.13, every(48.0))), near = texture2D(grain, world.xz * 0.19);
     float close = smoothstep(24.0, 3.0, far);
     float rut = (abs(abs(at.x) - 2.5) - 0.76) / 0.34;
     float worn = exp(-rut * rut);
     vec3 tar = vec3(0.032, 0.034, 0.039) * (0.72 + wide.g * 0.5 + (mid.b - 0.5) * 0.4);
     tar *= mix(1.0, 0.42 + fine.r * 1.15, close * 0.85);
-    float patch_ = smoothstep(0.62, 0.64, texture2D(grain, vec2(floor(at.y / 7.0) * 0.171, floor(at.x / 2.4 + 8.0) * 0.231)).r);
+    float patch_ = smoothstep(0.62, 0.64, texture2D(grain, vec2(floor(every(7.0)) * 0.171, floor(at.x / 2.4 + 8.0) * 0.231)).r);
     tar *= 1.0 - patch_ * 0.3;
     // 맨홀 뚜껑
     vec2 lid = vec2(abs(at.x) - 1.35 - step(0.0, at.x) * 1.9, mod(at.y + step(0.0, at.x) * 23.0, 52.0) - 26.0);

@@ -2,11 +2,12 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, Vector3 } from "three";
 import { PAINT } from "./course.js";
 import { ACROSS, airOf, CAST, Land } from "./land.js";
+import { smooth } from "./motion.js";
 import { routeOf } from "./route.js";
 
 const SUN = new Vector3(-0.77, Math.tan((26 * Math.PI) / 180), 0.64).normalize(); // 그림자를 구운 해의 방향(tools/places/pass.py)과 같다
 const RAIL = 0.78; // 길 끝에서 가드레일까지(m)
-const BANK = 1.05; // 산 쪽 비탈이 시작되는 자리
+const BANK = 1.05; // 산 쪽 비탈이 시작되는 자리. 출발선 옆은 갓길이 넓다
 
 // 화면에 보이는 값으로 적은 색
 const PLACE = { light: "pass", top: "#a9c1cc", haze: "#e6e4dc", floor: "#b9beba", night: "#141b24", lamp: 0xffffff };
@@ -71,7 +72,7 @@ const ROAD = `
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
-    vec4 fine = texture2D(grain, world.xz * 0.9), wide = texture2D(grain, world.xz * 0.05), mid = texture2D(grain, vec2(at.x * 0.16, at.y * 0.021));
+    vec4 fine = texture2D(grain, world.xz * 0.9), wide = texture2D(grain, world.xz * 0.05), mid = texture2D(grain, vec2(at.x * 0.16, every(48.0)));
     float close = smoothstep(26.0, 3.0, far);
     // 바퀴가 지나간 자리는 닳아서 밝고 매끈하다. 굽은 길에서는 안쪽으로 붙는다
     float rut = (abs(abs(at.x - at.z * 9.0) - 1.78) - 0.74) / 0.34;
@@ -79,7 +80,7 @@ const ROAD = `
     vec3 tar = vec3(0.062, 0.064, 0.068) * (0.78 + wide.g * 0.42 + (mid.b - 0.5) * 0.5) * (1.0 + worn * 0.24);
     tar *= mix(1.0, 0.45 + fine.r * 1.1, close * 0.85);
     // 덧댄 자국과 갈라진 금
-    float patch_ = smoothstep(0.63, 0.65, texture2D(grain, vec2(floor(at.y / 7.0) * 0.137, floor(at.x / 1.8 + 8.0) * 0.271)).r);
+    float patch_ = smoothstep(0.63, 0.65, texture2D(grain, vec2(floor(every(7.0)) * 0.137, floor(at.x / 1.8 + 8.0) * 0.271)).r);
     tar *= 1.0 - patch_ * 0.24;
     float crack = 1.0 - smoothstep(0.004, 0.02, abs(texture2D(grain, world.xz * 0.037).a - 0.5));
     tar *= 1.0 - crack * 0.42 * close * smoothstep(0.45, 0.6, wide.b);
@@ -122,7 +123,7 @@ const STEEL_FRAGMENT = `
     if (dot(n, ray) > 0.0) n = -n;
     float sun = texture2D(shadow, vec2(place.y / lap, 0.5 - place.x / ${(ACROSS * 2).toFixed(1)})).r;
     float lamp = beam(world) * dark;
-    float dirt = texture2D(grain, vec2(place.y * 0.06, world.y * 0.4)).g;
+    float dirt = texture2D(grain, vec2(place.y / lap * round(lap / 17.0), world.y * 0.4)).g;
     vec3 bounce = reflect(ray, n);
     vec3 sky = mix(vec3(0.13, 0.12, 0.095), mix(mist(ray), vec3(0.45, 0.6, 0.74) * (1.0 - dark), 0.4), smoothstep(-0.25, 0.35, bounce.y));
     vec3 color = sky * (0.34 + dirt * 0.22) * mix(1.0, 0.25, dark) + vec3(0.34) * (sunny() * max(0.0, dot(n, SUN)) * sun * 0.5 + HEAD * lamp * 0.8);
@@ -203,14 +204,17 @@ export class Pass extends Land {
 
   parts(got) {
     this.rails = got.plan.rails;
+    this.bay = got.plan.bay;
     return [...super.parts(got), () => this.makeSteel()];
   }
 
   // 가드레일이 없는 산 쪽은 비탈이 막는다
   wall(on, side) {
-    const { line } = this.route;
+    const { line, length } = this.route;
     const railed = this.rails[side > 0 ? "left" : "right"].some(([a, b]) => (on.index >= a && on.index < b) || (on.index + line.length >= a && on.index + line.length < b));
-    return half + (railed ? RAIL - 0.08 : BANK);
+    if (railed) return half + RAIL - 0.08;
+    const [from, to, room] = this.bay;
+    return half + BANK + (side > 0 ? room * smooth(Math.min(on.along, length - on.along), to, from) : 0);
   }
 
   // 가드레일은 물결 모양 단면을 길을 따라 늘이고, 기둥과 반사판과 표지는 네모로 세운다.
