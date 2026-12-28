@@ -161,7 +161,7 @@ class Car:
         self.doc, self.view, self.parts = read(path)
         if skip:
             self.parts = [p for p in self.parts if not re.search(skip, p.mat) and not re.search(skip, p.node)]
-        turn = {"+z": np.eye(3), "-x": np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]]), "+x": np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]])}[front]
+        turn = {"+z": np.eye(3), "-x": np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]]), "+x": np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]]), "-z": np.diag([-1, 1, -1])}[front]
         for p in self.parts:
             p.pos, p.nrm = p.pos @ turn.T * scale, p.nrm @ turn.T
         lo, hi = self.bounds()
@@ -350,6 +350,72 @@ class Car:
             self.origin[mat] = self.origin.get(p.mat, p.mat)
             p.mat, p.group = mat, "body"
 
+    def smooth(self, least=0.0004, most=0.02, rounds=2, fine=None, longest=1.0):
+        """성긴 모델의 각진 곡면을 둥글게 나눈다. 표면 방향이 가리키는 대로 변을 휘고, 휜 정도가 least(m)를 넘는 변만 둘로 나눈다.
+        fine에 맞는 재질은 longest(m)보다 긴 변도 나눈다. 그늘을 꼭짓점에 굽기 때문에, 면이 크면 그늘이 넓게 번진다.
+        이웃한 면은 변을 같이 쓰므로 틈이 생기지 않는다. 바퀴집처럼 두 면이 꺾여 만나는 모서리는 모서리를 따라 휜다."""
+        unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
+        dot = lambda a, b: (a * b).sum(1, keepdims=True)
+        before = sum(len(p.tri) for p in self.parts)
+        for _ in range(rounds):
+            parts = self.parts
+            starts = np.cumsum([0] + [len(p.pos) for p in parts])
+            pos, nrm, uv = (np.concatenate([getattr(p, k) for p in parts]) for k in ("pos", "nrm", "uv"))
+            tri = np.concatenate([p.tri + s for p, s in zip(parts, starts)])
+            owner = np.repeat(np.arange(len(parts)), [len(p.tri) for p in parts])
+            _, spot = np.unique(np.round(pos * 1e5).astype(np.int64), axis=0, return_inverse=True)
+            spot = spot.ravel()
+            a, b = tri.ravel(), tri[:, [1, 2, 0]].ravel()
+            lo, hi = np.where(spot[a] < spot[b], a, b), np.where(spot[a] < spot[b], b, a)
+            _, first, edge = np.unique(spot[lo] * len(pos) + spot[hi], return_index=True, return_inverse=True)
+            edge = edge.ravel()
+            # 변을 같이 쓰는 면 가운데 방향이 가장 다른 것
+            apart = dot(nrm[lo], nrm[lo[first]][edge]) + dot(nrm[hi], nrm[hi[first]][edge])
+            order = np.lexsort((apart[:, 0], edge))
+            last = order[np.searchsorted(edge[order], np.arange(len(first)))]
+            start, end = pos[lo[first]], pos[hi[first]]
+            chord = end - start
+            long = np.linalg.norm(chord, axis=1, keepdims=True)
+
+            def tangent(ends):
+                n, m = nrm[ends[first]], nrm[ends[last]]
+                like = dot(n, m)
+                flat = unit(np.where(like < -0.99, n, n + m))
+                crease = unit(np.cross(n, m))
+                t = np.where(abs(like) > 0.99, chord - dot(chord, flat) * flat, dot(chord, crease) * crease)
+                return np.where(np.linalg.norm(t, axis=1, keepdims=True) < 0.8 * long, chord, t)
+
+            bulge = (tangent(lo) - tangent(hi)) / 8
+            deep = np.linalg.norm(bulge, axis=1)
+            round_ = (deep > least) & (deep < np.minimum(most, long[:, 0] * 0.12))
+            bulge[~round_] = 0
+            small = np.zeros(len(first), bool)
+            if fine:
+                small[edge[np.repeat([bool(re.fullmatch(fine, parts[k].mat)) for k in owner], 3)]] = True
+            cut = round_ | (small & (long[:, 0] > longest))
+            pick = cut[edge]
+            _, one, made = np.unique(np.minimum(a, b)[pick] * len(pos) + np.maximum(a, b)[pick], return_index=True, return_inverse=True)
+            chosen = np.flatnonzero(pick)[one]
+            fresh = np.full(len(a), -1)
+            fresh[pick] = made.ravel() + len(pos)
+            i, j, e = a[chosen], b[chosen], edge[chosen]
+            pos, nrm, uv = np.concatenate([pos, (start[e] + end[e]) / 2 + bulge[e]]), np.concatenate([nrm, unit(nrm[i] + nrm[j])]), np.concatenate([uv, (uv[i] + uv[j]) / 2])
+
+            fresh = fresh.reshape(-1, 3)
+            count = (fresh >= 0).sum(1)
+            faces, whose = [tri[count == 0]], [owner[count == 0]]
+            for many, turn in ((1, (fresh >= 0).argmax(1)), (2, ((fresh < 0).argmax(1) + 1) % 3), (3, np.zeros(len(tri), int))):
+                at = count == many
+                corner, mid = (np.stack([v[at][np.arange(at.sum()), (turn[at] + k) % 3] for k in range(3)]) for v in (tri, fresh))
+                (p, q, r), (pq, qr, rp) = corner, mid
+                shape = {1: [(p, pq, r), (pq, q, r)], 2: [(pq, q, qr), (p, pq, qr), (p, qr, r)], 3: [(p, pq, rp), (pq, q, qr), (rp, qr, r), (pq, qr, rp)]}[many]
+                faces += [np.stack(f, 1) for f in shape]
+                whose += [owner[at]] * len(shape)
+            faces, whose = np.concatenate(faces), np.concatenate(whose)
+            self.parts = [Part(p.node, p.mat, pos, nrm, uv.astype(np.float32), faces[whose == k], p.group) for k, p in enumerate(parts)]
+            self.parts = [p.keep(np.ones(len(p.tri), bool)) for p in self.parts]
+        print(f"둥글게 나누기: {before} -> {sum(len(p.tri) for p in self.parts)}")
+
     # ---- 코드로 만든 부품
 
     def tile(self, mat, size, **sheets):
@@ -372,6 +438,22 @@ class Car:
                 made["normalTexture"] = ref
         self.doc["materials"].append(made)
         self.tiles[mat] = size
+
+    def emboss(self, mat, name, depth, size=None, flat=None):
+        """재질의 색 그림에서 밝은 곳을 솟은 곳으로 보고 표면 방향 그림을 만들어, 둘을 함께 쓰는 새 재질 name을 붙인다.
+        depth: 솟은 정도, size: 줄일 크기, flat(그림): 만들기 전에 그림을 고치는 함수"""
+        p = self.find(mat=f"^{mat}$")[0]
+        self.tones(p)
+        sheet = self.sheets[self.doc["textures"][self.maps(mat)["color"]["index"]]["source"]].astype(float)
+        if flat:
+            sheet = flat(sheet)
+        while size and sheet.shape[0] > size:
+            sheet = (sheet[::2, ::2] + sheet[1::2, ::2] + sheet[::2, 1::2] + sheet[1::2, 1::2]) / 4
+        high = sheet.mean(2) * depth
+        n = np.stack([np.roll(high, 1, 1) - np.roll(high, -1, 1), np.roll(high, -1, 0) - np.roll(high, 1, 0), np.ones_like(high)], 2)
+        self.tile(name, 1, color=sheet, normal=n / np.linalg.norm(n, axis=2, keepdims=True) / 2 + 0.5)
+        for p in self.find(mat=f"^{mat}$"):
+            p.mat = name
 
     def add(self, objects, group="body"):
         """carkit으로 만든 물체를 조각으로 바꿔 넣는다. 무늬는 면이 향한 쪽에서 똑바로 비춘다."""
@@ -416,8 +498,9 @@ class Car:
 
     # ---- 굽기
 
-    def bake(self, out, seats, clear, floor=1.5):
-        """그늘과 보이는 정도를 꼭짓점에 굽고, 어디서도 안 보이는 면은 버린다. seats: 실내에서 둘러보는 눈 위치"""
+    def bake(self, out, seats, clear, floor=1.5, soft=None):
+        """그늘과 보이는 정도를 꼭짓점에 굽고, 어디서도 안 보이는 면은 버린다. seats: 실내에서 둘러보는 눈 위치
+        soft에 맞는 재질은 다른 부품에 파묻힌 꼭짓점의 그늘이 옆으로 번지지 않게 이웃과 고르게 한다."""
         scene = bpy.context.scene
         scene.render.engine = "CYCLES"
         prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -544,6 +627,16 @@ class Car:
         for p in self.parts:
             if p.ao is None:
                 p.ao = np.ones(len(p.pos), np.float32)
+            elif soft and re.fullmatch(soft, p.mat):
+                _, spot = np.unique(np.round(p.pos * 1e5).astype(np.int64), axis=0, return_inverse=True)
+                spot = spot.ravel()
+                count = np.bincount(spot)
+                ao = np.bincount(spot, p.ao) / count
+                a, b = spot[p.tri[:, [0, 1, 2, 1, 2, 0]]].ravel(), spot[p.tri[:, [1, 2, 0, 0, 1, 2]]].ravel()
+                near = np.maximum(np.bincount(a, minlength=len(ao)), 1)
+                for _ in range(4):
+                    ao = np.maximum(ao, 0.92 * np.bincount(a, ao[b], len(ao)) / near)
+                p.ao = ao[spot].astype(np.float32)
         self.shadow(out, build(solid), floor)
 
     def shadow(self, out, body, reach):

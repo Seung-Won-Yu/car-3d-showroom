@@ -4,7 +4,7 @@ import { driveAlong } from "./autopilot.js";
 import { cars } from "./cars.js";
 import { pack } from "./lap.js";
 
-const LONGEST = Math.max(...cars.map(({ size }) => size[2])) + 0.1;
+const LONGEST = Math.max(...cars.map(({ size }) => size[2])) + 0.22;
 const WIDTH = 252;
 const HEIGHT = 90;
 
