@@ -26,7 +26,7 @@ function dice(seed) {
 }
 
 // 실린더가 터질 때마다 배기관이 울리는 소리를 이어 붙인다. fires: 한 사이클(두 바퀴) 안에서 터지는 때(0~1)와 세기
-function engineLoop({ fires, body, rasp }) {
+function engineLoop({ fires, body = [], rasp = 0, tap = 0 }) {
   const rate = RATE;
   const cycle = Math.round((rate * 120) / BASE);
   const length = cycle * CYCLES;
@@ -40,6 +40,7 @@ function engineLoop({ fires, body, rasp }) {
     const t = i / rate;
     const rise = Math.min(1, i / 12);
     for (const [hz, level, fade] of body) hum[i] += Math.sin(t * hz * Math.PI * 2) * level * Math.exp(-t * fade) * rise;
+    hum[i] += tap * Math.exp(-t * 480) * rise;
     hiss[i] = rasp * Math.exp(-t * 420) * rise;
   }
   for (let c = 0; c < CYCLES; c += 1) {
@@ -78,17 +79,23 @@ function bufferOf(context, name) {
 
 const even = (count) => Array.from({ length: count }, (_, i) => [i / count, 1]);
 
+const FIVE = [[0, 1], [0.2, 0.74], [0.4, 0.92], [0.6, 0.66], [0.8, 0.85]];
+
+// knock: 디젤이 달달거리는 소리. 터질 때마다 늘 같은 높이의 쇳소리를 짧게 연다. whistle: 압력을 따라 올라가는 터보 소리
 const VOICES = {
   // 수평 대향 6기통: 고르게 터지고 높게 울린다
   flat6: { fires: even(6), body: [[210, 1, 95], [430, 0.7, 130], [890, 0.42, 190], [1750, 0.2, 300]], rasp: 0.9, low: 520, high: 5200, gain: 0.36 },
   // V8: 왼쪽과 오른쪽 배기관이 엇갈려 터져서 두근거린다
   v8: { fires: [[0, 1], [0.125, 0.62], [0.25, 0.95], [0.375, 0.5], [0.5, 0.72], [0.625, 1], [0.75, 0.55], [0.875, 0.86]], body: [[92, 1, 55], [185, 0.8, 80], [370, 0.45, 130], [760, 0.2, 220]], rasp: 0.7, low: 320, high: 2600, gain: 0.34 },
+  // 직렬 5기통 디젤: 실린더마다 세기가 달라 털털거리고 낮게 울린다
+  diesel: { fires: FIVE, body: [[205, 0.8, 58], [410, 0.9, 90], [830, 0.7, 150], [1500, 0.34, 260]], rasp: 0.6, low: 560, high: 2000, gain: 0.34, knock: "clatter", whistle: 0.05 },
+  clatter: { fires: FIVE, tap: 1 },
 };
 
 // 전기 모터: 속도에 맞춰 올라가는 몇 가닥의 소리. [m/s마다 올라가는 Hz, 세기, 모양]
 const MOTORS = {
   sport: { tones: [[19, 0.5, "sawtooth"], [28.6, 0.34, "triangle"], [57, 0.12, "sine"], [9.5, 0.7, "triangle"]], floor: 58, cut: 1900, gain: 0.26 },
-  city: { tones: [[31, 0.3, "sine"], [62.3, 0.16, "sine"], [15.5, 0.24, "triangle"]], floor: 70, cut: 2400, gain: 0.3 },
+  city: { tones: [[31, 0.3, "sine"], [62.3, 0.18, "sine"], [124.8, 0.07, "sine"], [15.5, 0.24, "triangle"]], floor: 70, cut: 3400, gain: 0.32, road: 1.7 }, // 엔진 소리가 없어서 타이어와 바람 소리가 더 들린다
 };
 
 export class Sound {
@@ -125,7 +132,7 @@ export class Sound {
   async prepare(voice) {
     if (!this.on) return;
     if (!this.context) navigator.mediaDevices?.enumerateDevices?.().catch(() => {});
-    for (const name of ["noise", voice]) {
+    for (const name of ["noise", voice, VOICES[voice]?.knock]) {
       await nextFrame();
       if (name === "noise" || VOICES[name]) wave(name);
     }
@@ -213,14 +220,60 @@ export class Sound {
     const curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh(((i - 256) / 256) * 2.2));
     source.connect(node("WaveShaper", { curve })).connect(tone).connect(level).connect(this.wall);
     source.start();
+    const extra = [voice.knock && this.makeKnock(voice.knock), voice.whistle && this.makeWhistle(voice.whistle)].filter(Boolean);
     return {
-      play: ({ rpm, redline, load }, set) => {
+      play: ({ rpm, redline, load, boost }, set) => {
         const high = clamp(rpm / redline, 0, 1);
         set(source.playbackRate, rpm / BASE);
         set(tone.frequency, voice.low + (voice.high - voice.low) * (0.12 + load * 0.88) * (0.25 + high * 0.75));
         set(level.gain, voice.gain * (0.34 + load * 0.5 + high * 0.24));
+        for (const part of extra) part.play({ rpm, high, load, boost }, set);
       },
-      stop: () => (source.stop(), level.disconnect()),
+      stop: () => (source.stop(), level.disconnect(), extra.forEach((part) => part.stop())),
+    };
+  }
+
+  // 회전수가 낮을 때 또렷하고, 올라가면 엔진 소리에 묻힌다
+  makeKnock(name) {
+    const { context, node } = this;
+    const source = node("BufferSource", { buffer: bufferOf(context, name), loop: true });
+    const metal = node("BufferSource", { buffer: this.noise, loop: true });
+    const gate = node("Gain", { gain: 0 });
+    const level = node("Gain", { gain: 0 });
+    for (const [frequency, Q, loud] of [[980, 4, 1], [1900, 4, 0.8], [3300, 4, 0.5]]) {
+      metal.connect(node("BiquadFilter", { type: "bandpass", frequency, Q })).connect(node("Gain", { gain: loud })).connect(gate);
+    }
+    source.connect(gate.gain);
+    gate.connect(level).connect(this.wall);
+    source.start();
+    metal.start();
+    return {
+      play: ({ rpm, high, load }, set) => {
+        set(source.playbackRate, rpm / BASE);
+        set(level.gain, 1.2 * (0.6 + load * 0.4) * (1 - high * 0.7));
+      },
+      stop: () => (source.stop(), metal.stop(), level.disconnect()),
+    };
+  }
+
+  makeWhistle(loud) {
+    const { node } = this;
+    const string = node("Oscillator", { type: "sine", frequency: 1800 });
+    const breath = node("BufferSource", { buffer: this.noise, loop: true });
+    const throat = node("BiquadFilter", { type: "bandpass", frequency: 1800, Q: 2.5 });
+    const level = node("Gain", { gain: 0 });
+    string.connect(node("Gain", { gain: 0.16 })).connect(level);
+    breath.connect(throat).connect(level).connect(this.wall);
+    string.start();
+    breath.start();
+    return {
+      play: ({ high, boost }, set) => {
+        const hz = 1700 + 3300 * boost + 1500 * high;
+        set(string.frequency, hz);
+        set(throat.frequency, hz * 0.8);
+        set(level.gain, loud * boost ** 1.6 * 2);
+      },
+      stop: () => (string.stop(), breath.stop(), level.disconnect()),
     };
   }
 
@@ -236,23 +289,25 @@ export class Sound {
       return { string, rise };
     });
     return {
-      play: ({ speed, load }, set) => {
+      road: voice.road,
+      play: ({ speed, load, charge }, set) => {
         for (const { string, rise } of strings) set(string.frequency, voice.floor * (rise / strings[0].rise) + speed * rise);
-        set(level.gain, voice.gain * smooth(speed, 0, 3) * (0.35 + load * 0.65));
+        set(level.gain, voice.gain * smooth(speed, 0, 3) * (0.35 + Math.max(load, charge * 0.8) * 0.65));
       },
       stop: () => (strings.forEach(({ string }) => string.stop()), level.disconnect()),
     };
   }
 
   // 매 프레임 달리는 모습에 맞춘다. ear는 다시 볼 때 카메라에서 들리는 크기와 높이
-  follow({ rpm, redline, load, speed, slide, off, seated, ear = NEAR }, currentTime = this.context?.currentTime) {
+  follow({ rpm, redline, load, boost, charge, speed, slide, off, seated, ear = NEAR }, currentTime = this.context?.currentTime) {
     if (!this.engine || (this.context.state !== "running" && !this.taping) || !this.on) return;
     const set = (param, value) => param.setTargetAtTime(value, currentTime, LAG);
     set(this.space.gain, ear.level);
-    this.engine.play({ rpm: rpm * ear.pitch, redline, load, speed: speed * ear.pitch }, set);
+    this.engine.play({ rpm: rpm * ear.pitch, redline, load, boost, charge, speed: speed * ear.pitch }, set);
+    const { road = 1 } = this.engine;
     set(this.wall.frequency, seated ? 1500 : 18000);
-    set(this.road.level.gain, 0.16 * smooth(speed, 1, 26));
-    set(this.wind.level.gain, 0.05 * smooth(speed, 12, 36));
+    set(this.road.level.gain, 0.16 * road * smooth(speed, 1, 26));
+    set(this.wind.level.gain, 0.05 * road * smooth(speed, 12, 36));
     set(this.rough.level.gain, off ? 0.7 * smooth(speed, 0.5, 9) : 0);
     const cry = off ? 0 : smooth(slide, 0.12, 0.75) * smooth(speed, 2, 9);
     this.squeal.forEach(({ shape, level }, i) => {

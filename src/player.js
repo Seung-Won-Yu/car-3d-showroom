@@ -72,6 +72,7 @@ export class Player {
     if (this.stage.filming) return;
     put(els.clock, replay.total.toFixed(1));
     put(els.speed, String(Math.round(replay.speed * 3.6)));
+    this.cockpit.meter.show(replay.dash);
     if (document.activeElement !== at || replay.playing) at.value = Math.round((replay.time / replay.end) * at.max);
     this.mark();
     this.cockpit.sound.follow(replay.heard);

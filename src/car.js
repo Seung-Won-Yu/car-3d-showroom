@@ -449,6 +449,11 @@ export class Car {
     return true;
   }
 
+  // 기운 차체에 떨림을 얹는다.
+  shudder(angle) {
+    this.chassis.rotation.z = this.now.lean + angle;
+  }
+
   // rolled: 굴러간 거리(m)
   turnWheels(rolled) {
     for (const { node, rest, radius, front } of this.wheels) {

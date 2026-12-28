@@ -46,7 +46,7 @@ export class Drive {
     this.course = course;
     course.root.add(this.ghost.root);
     this.feel = this.car.spec.drive;
-    this.engine = new Engine(this.car.spec.engine);
+    this.engine = new Engine(this.car.spec.engine, this.feel);
     this.ghost.wear(this.car);
     this.cockpit = cockpit;
     course.racing = true;
@@ -89,7 +89,8 @@ export class Drive {
     this.off = false;
     this.back = null; // 길 밖에 있을 때 길 쪽 방향
     this.lookAz = heading + Math.PI;
-    this.engine.rest();
+    this.engine.fire();
+    this.quiet = this.beat = this.rough = 0; // 아무것도 하지 않고 서 있은 시간, 떨림의 박자와 세기
     this.course.lift(0);
     this.course.lift(1);
     this.car.park();
@@ -137,7 +138,7 @@ export class Drive {
   // 지금 들려야 하는 소리
   get heard() {
     const { engine, speed, skid, body, off, ear } = this;
-    return { rpm: engine.rpm, redline: engine.redline, load: engine.load, speed, slide: Math.max(skid, body.plow * 0.7), off, seated: this.stage.inside, ear };
+    return { rpm: engine.rpm, redline: engine.redline, load: engine.load, boost: engine.boost, charge: engine.charge, speed, slide: Math.max(skid, body.plow * 0.7), off, seated: this.stage.inside, ear };
   }
 
   // 계기판에 보여 줄 값
@@ -146,7 +147,7 @@ export class Drive {
     const speed = Math.round(this.speed * 3.6);
     const still = !this.running && speed === 0;
     const gear = still ? "P" : body.ahead < -0.2 ? "R" : engine.electric ? "D" : String(engine.gear + 1);
-    return { speed, rpm: engine.rpm, gear, load: engine.load, lap: this.running ? this.total : null, best: this.best?.time, clock: "0.0", spot: body, passed: `${this.splits.length}/${course.gates.length}` };
+    return { speed, rpm: engine.rpm, turn: engine.rpm / engine.redline, gear, electric: engine.electric, load: engine.load, boost: engine.boost, charge: engine.charge, lap: this.running ? this.total : null, best: this.best?.time, clock: "0.0", spot: body, passed: `${this.splits.length}/${course.gates.length}` };
   }
 
   // ---- 차
@@ -180,6 +181,7 @@ export class Drive {
     const lift = body.ahead ** 2 * this.on.crest; // 움푹한 곳에서는 눌리고 고갯마루에서는 뜬다
     this.rocking = car.lean(...(this.calm.matches ? [0, 0, 0] : [along, across, lift]), dt, this.feel.soft * 1.15);
     car.stepDoors(dt, this.calm.matches);
+    this.shudder(dt);
 
     const strength = this.off ? 0 : this.skid * 0.5;
     const sin = Math.sin(body.heading), cos = Math.cos(body.heading);
@@ -189,6 +191,19 @@ export class Drive {
       const [x, z] = [body.x + sin * rear + cos * track * side, body.z + cos * rear - sin * track * side];
       this.course.mark(which, x, z, Math.atan2(body.vx, body.vz), this.course.route.find(x, z, this.on.index).y, strength);
     });
+  }
+
+  // 디젤은 낮은 회전수에서 차체가 떨린다. 운전석에서는 바깥 풍경이 함께 흔들리므로 훨씬 작게 떤다.
+  // 가만히 서 있으면 떨림이 잦아들어서 화면을 더 그리지 않는다.
+  shudder(dt) {
+    const { engine, car, input } = this;
+    this.quiet = input.gas || input.brake || this.speed > 0.1 ? 0 : this.quiet + dt;
+    const before = this.rough;
+    const rough = (this.rough = engine.turbo && !this.calm.matches ? smooth(engine.rpm, 1900, 800) * smooth(this.quiet, 14, 9) : 0);
+    if (!rough && !before) return;
+    this.beat += dt * (engine.rpm / engine.idle) * 10;
+    const reach = rough * (0.7 + engine.load * 0.9) * (this.stage.inside ? 0.0011 : 0.0042);
+    car.shudder(Math.sin(this.beat * Math.PI * 2) * reach + Math.sin(this.beat * 4.1) * reach * 0.6);
   }
 
   // ---- 규칙
@@ -310,12 +325,12 @@ export class Drive {
     }
     this.watch(dt);
     this.seat(dt);
-    this.brake += ((body.ahead > 0.2 && (input.brake || input.hand) ? 1 : 0) - this.brake) * ease(24, dt);
+    this.brake += ((body.ahead > 0.2 && (input.brake || input.hand || this.engine.charge > 0.5) ? 1 : 0) - this.brake) * ease(24, dt); // 충전하며 느려질 때도 켜진다
     const floor = this.scenery(dt, this.running ? this.time : 0);
     this.shake = Math.max(0, this.shake - dt * 2.2);
     const looking = this.shown ? this.salute(dt) : this.cockpit ? this.sit(dt) : this.done ? this.wave(dt) : this.follow(dt);
     this.onEvent("frame");
-    return pressed || this.running || this.revving || this.speed > 0.01 || this.rocking || floor || looking || this.shake > 0 || this.brake > 0.01;
+    return pressed || this.running || this.revving || this.rough > 0 || this.speed > 0.01 || this.rocking || floor || looking || this.shake > 0 || this.brake > 0.01;
   }
 
   // 길 위의 것들과 유령차를 움직인다. 아직 움직이는 것이 있으면 true

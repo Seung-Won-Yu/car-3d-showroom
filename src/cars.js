@@ -5,10 +5,11 @@
 //        see는 다가가서 보는 각도와 거리, act는 함께 일어나는 일(doors, dark, 색 이름)
 // drive: 시승에서 느껴지는 차이. 실제 제원이 아니라 몰아 보는 맛을 정한 값이다.
 //        pull 가속, stop 감속, top 가장 빠른 속도(m/s), grip 옆으로 버티는 힘, loose 가속하며 돌 때 뒤가 흐르는 정도,
-//        quick 핸들이 꺾이는 빠르기, soft 차체가 기우는 정도, nose 앞바퀴에 실린 무게의 비율, turn 도는 데 버티는 무게(클수록 늦게
+//        snap 낮은 속도에서 더 세게 나가는 정도(전기차), quick 핸들이 꺾이는 빠르기, soft 차체가 기우는 정도, nose 앞바퀴에 실린 무게의 비율, turn 도는 데 버티는 무게(클수록 늦게
 //        돌고 늦게 멎는다), rise 페달을 밟고 힘이 다 차기까지(초), ease 발을 뗐을 때 속도가 주는 정도, front 앞바퀴가 나눠 받는 힘
 // road: 서 있고 달리는 길(site.js). 하늘과 바닥 색, 차가 받는 빛도 길을 따른다
-// engine: 기어마다 끝까지 찼을 때의 속도(m/s)와 회전수. 전기차는 기어가 하나다. voice는 소리 종류
+// engine: 기어마다 끝까지 찼을 때의 속도(m/s)와 회전수. 전기차는 기어가 하나이고, ease가 크면 발을 뗐을 때 충전한다.
+//         voice는 소리 종류, early부터 turbo까지는 디젤의 느낌을 정한다(engine.js)
 const deg = (value) => (value * Math.PI) / 180;
 
 // 길과 하늘이 함께 보이게 낮은 자리에서 본다. 세로 화면은 화각을 넓혀야 차가 작아지지 않으면서 카메라가 길을 벗어나지 않는다.
@@ -19,7 +20,7 @@ const see = (az, pol, dist, more) => ({ ...exterior, az: deg(az), pol: deg(pol),
 // 세로 화면은 좌우가 좁아서 차 가운데 쪽으로 조금 옮겨 앉아 계기판과 콘솔이 함께 보이게 한다.
 // front는 처음 보여 주는 각도. 그 길에서 가장 볼 만한 풍경이 차 뒤에 오게 고른다.
 const views = (front, eye, hub, more) => ({
-  exterior: { ...exterior, az: deg(front) },
+  exterior: { ...exterior, az: deg(front), ...more?.exterior },
   interior: { ...cabin, target: eye, portrait: { ...cabin.portrait, target: [eye[0] * 0.82, eye[1], eye[2]] }, ...more?.interior },
   // 가운데로 가는 쪽이 아니라 바퀴가 보이는 바깥쪽에서 본다.
   wheel: { ...wheel, az: Math.sign(hub[0]) * wheel.az, target: hub, ...more?.wheel },
@@ -35,6 +36,7 @@ const paints = {
   silver: { id: "silver", label: "은색", color: "#a4abaf", metal: 0.7, rough: 0.34 },
   orange: { id: "orange", label: "주황", color: "#d65a05", metal: 0.05, rough: 0.36 },
   yellow: { id: "yellow", label: "노랑", color: "#dcab04", metal: 0.05, rough: 0.38 },
+  sand: { id: "sand", label: "모래", color: "#8d8470", metal: 0.6, rough: 0.36 },
   black: { id: "black", label: "검정", color: "#0b0c0e", metal: 0.2, rough: 0.3 },
 };
 
@@ -112,7 +114,7 @@ export const cars = [
     doorAngle: deg(58),
     paints: [paints.white, paints.blue, paints.yellow, paints.red, paints.black],
     road: "coast",
-    drive: { feel: "가볍고 작게 돌아요.", pull: 6.4, stop: 11, top: 26, grip: 10.4, loose: 0, quick: 3.6, soft: 1.3, nose: 0.5, turn: 0.95, rise: 0.12, ease: 1.8, front: 0 },
+    drive: { feel: "밟는 순간 튀어 나가고, 발을 떼면 충전하면서 느려져요.", pull: 6.4, snap: 0.45, stop: 11, top: 26, grip: 10.4, loose: 0, quick: 3.6, soft: 1.3, nose: 0.5, turn: 0.95, rise: 0.06, ease: 2.8, front: 0 },
     engine: { voice: "city", gears: [28], idle: 0, redline: 12000 },
     spots: [
       { id: "camera", name: "카메라 거울", at: [0.88, 0.96, 0.69], face: [1, 0.2, 0.3], see: see(52, 74, 2), text: "거울 대신 카메라가 달려 있어요. 화면은 대시보드 양 끝에 있어요." },
@@ -121,5 +123,26 @@ export const cars = [
       { id: "motor", name: "뒷바퀴 굴림", at: [0.84, 0.32, -1.2], face: [1, 0, 0], see: see(116, 80, 2.5), text: "모터가 뒤에 있어서 뒷바퀴를 굴려요." },
     ],
     views: views(47, [0.34, 1.2, -0.16], [0.72, 0.325, 1.25]),
+  },
+  {
+    id: "rodius",
+    name: "쌍용 로디우스",
+    short: "로디우스",
+    line: "온 식구가 타는 커다란 디젤 미니밴이에요.",
+    credit: { title: "Ssangyong Rodius 2010", author: "arkviz", url: "https://sketchfab.com/3d-models/ssangyong-rodius-2010-31bc81ec74a04d52add496c9c3c9ea79" },
+    bytes: 3_338_000,
+    size: [2.25, 1.85, 5.19],
+    doorAngle: deg(60),
+    paints: [paints.sand, paints.white, paints.silver, paints.blue, paints.black],
+    road: "coast",
+    drive: { feel: "한 박자 쉬었다가 묵직하게 밀어 줘요.", pull: 6.6, stop: 9.5, top: 26, grip: 9.3, loose: 0, quick: 3.2, soft: 2.1, nose: 0.53, turn: 1, rise: 0.25, ease: 0.35, front: 0 },
+    engine: { voice: "diesel", gears: [7, 12, 18, 25, 33], idle: 780, redline: 4500, early: 0.5, shift: 0.34, slack: 0.12, turbo: 0.75 },
+    spots: [
+      { id: "engine", name: "디젤 엔진", at: [0.2, 1.122, 1.95], face: [0, 0.9, 0.4], see: see(16, 62, 3.2), text: "2.7리터 5기통 디젤이에요. 터보가 차오를 때까지 한 박자 걸려요." },
+      { id: "doors", name: "옆문 네 짝", at: [0.965, 0.97, -0.55], face: [1, 0.2, 0], see: see(100, 74, 4.6), act: "doors", text: "뒷문도 미닫이가 아니라 앞문처럼 밖으로 열려요." },
+      { id: "glass", name: "따로 얹은 유리", at: [0.77, 1.41, -1.8], face: [0.95, 0.3, 0], see: see(122, 74, 3.8), text: "옆 창이 끝난 뒤에 유리가 한 장 더 나와요. 뒤쪽 지붕을 따로 얹은 것처럼 보여요." },
+    ],
+    // 차가 길어서 화각을 넓힌다. 그대로 물러나면 카메라가 길가의 담을 넘어간다
+    views: views(47, [0.4, 1.38, 0.18], [0.92, 0.35, 1.61], { exterior: { fov: 39, portrait: { ...exterior.portrait, fov: 60 } } }),
   },
 ];

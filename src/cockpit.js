@@ -3,6 +3,7 @@ import { exact } from "./board.js";
 import { $, flag, press, put } from "./dom.js";
 import { Drive } from "./drive.js";
 import { CONE, MISSED } from "./lap.js";
+import { Meter } from "./meter.js";
 import { clamp, wrap } from "./motion.js";
 import { aside } from "./route.js";
 import { Sound } from "./sound.js";
@@ -29,6 +30,8 @@ export class Cockpit {
     this.sound = new Sound(() => stage.wake());
     this.drive = new Drive(stage, calm, (type, detail) => this.tell(type, detail));
     this.els = { lap: $("#lap"), speed: $("#speed"), note: $("#lap-note"), gate: $("#lap-gate"), way: $("#way"), tag: $("#tag") };
+
+    this.meter = new Meter($("#pace"));
 
     $("#leave").addEventListener("click", () => onLeave());
     // 버튼에 초점이 남으면 스페이스가 손브레이크 대신 버튼을 다시 누른다
@@ -182,6 +185,7 @@ export class Cockpit {
     this.sound.follow(drive.heard);
     put(els.lap, drive.done ? exact(drive.total) : seconds(drive.total));
     put(els.speed, String(Math.round(drive.speed * 3.6)));
+    this.meter.show(drive.dash);
     const count = drive.course.gates.length;
     const passed = `게이트 ${drive.splits.length}/${count}`;
     put(els.gate, this.rival ? `${passed}, 상대 ${seconds(this.rival.lap.time)}초` : passed);

@@ -40,6 +40,8 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   --ink: #15181a;
   --muted: color-mix(in srgb, var(--ink) 80%, var(--back-floor));
   --paper: #f4f5f5;
+  --charge: #0b6b3a;
+  --limit: #c62a17;
   --shade: #0b0d0e;
   position: fixed;
   inset: 0;
@@ -67,7 +69,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #app[data-covered="true"][data-ready="true"] .sky { visibility: hidden; transition: visibility 0s 600ms; }
 
 #app[data-dark="true"] { --back-top: #08090a; --back-haze: var(--night-haze, #0b0d0f); --back-floor: #14171a; }
-#app:is([data-dark="true"], [data-deep="true"], [data-view="interior"]) { --ink: #f5f6f6; --paper: #111315; }
+#app:is([data-dark="true"], [data-deep="true"], [data-view="interior"]) { --ink: #f5f6f6; --paper: #111315; --charge: #5fe39a; --limit: #ff5a43; }
 #app[data-view="interior"] { --muted: #b9bfc2; }
 
 #stage {
@@ -135,7 +137,7 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 #app[data-deep="true"] .top::before { opacity: 1; }
 #app[data-mode="drive"][data-deep="true"][data-view="exterior"] .top::before { opacity: 0.85; }
 /* 다시 보기와 완주 화면에서는 차가 글자 뒤로 지나간다. 저장하는 영상과 같이 위를 어둡게 하고 흰 글자를 쓴다 */
-#app:is([data-mode="result"], [data-mode="replay"]) { --ink: #f5f6f6; --muted: #d8dcde; }
+#app:is([data-mode="result"], [data-mode="replay"]) { --charge: #5fe39a; --limit: #ff5a43; --ink: #f5f6f6; --muted: #d8dcde; }
 #app:is([data-mode="result"], [data-mode="replay"]) .top::before {
   inset-block-end: -150px;
   background: radial-gradient(var(--corner, 0px) 100% at 0 0, color-mix(in srgb, var(--shade) 82%, transparent) 52%, transparent), linear-gradient(color-mix(in srgb, var(--shade) 70%, transparent), color-mix(in srgb, var(--shade) 62%, transparent) calc(100% - 158px), color-mix(in srgb, var(--shade) 24%, transparent) calc(100% - 78px), transparent);
@@ -313,10 +315,18 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .corner { grid-area: tools; justify-self: end; }
 .clock, .speed { font-size: 2.5rem; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .clock { grid-area: clock; }
-.speed { grid-area: speed; text-align: right; }
+.speed { grid-area: speed; position: relative; text-align: right; }
+.gear { margin-right: 10px; font-size: 0.9375rem; font-weight: 600; letter-spacing: 0; }
+/* 회전수, 또는 전기차가 쓰는 힘과 충전 */
+.line { position: absolute; right: 0; bottom: -6px; width: 112px; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.line i { position: absolute; inset: 0; background: var(--ink); transform: scaleX(0); transform-origin: left; }
+.line::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 10%; background: var(--limit); }
+.speed[data-electric="true"] .line::after { inset: 0 auto 0 30%; width: 2px; background: var(--ink); }
+.speed[data-charging="true"] .line i { background: var(--charge); }
+.speed[data-charging="true"] .gear { color: var(--charge); }
 .unit { margin-left: 4px; font-size: 0.9375rem; font-weight: 500; letter-spacing: 0; }
 .note, .gate { font-size: 0.9375rem; }
-.note { grid-area: note; max-width: 24em; min-height: 1.5em; text-wrap: pretty; }
+.note { grid-area: note; margin-top: 8px; max-width: 24em; min-height: 1.5em; text-wrap: pretty; }
 .gate { grid-area: gate; align-self: start; font-variant-numeric: tabular-nums; }
 
 .map { grid-area: map; justify-self: end; width: auto; height: 104px; margin-top: 6px; overflow: visible; fill: none; stroke: currentColor; }

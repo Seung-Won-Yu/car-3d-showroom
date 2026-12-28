@@ -60,11 +60,11 @@ export function roll(body, feel, axles, input, road, engine, dt) {
   // 엔진과 브레이크. 돌면서 밟으면 옆으로 버틸 몫을 남기고 힘을 쓴다. loose가 큰 차는 덜 남겨서 뒤가 흐른다.
   let drive = 0;
   let halt = 0;
-  if (u > -0.2) drive = feel.pull * body.gas * (1 - (Math.max(0, u) / feel.top) ** 1.6) * (engine.shifting ? 0.35 : 1);
+  if (u > -0.2) drive = feel.pull * body.gas * (1 - (Math.max(0, u) / feel.top) ** 1.6) * (1 + (feel.snap ?? 0) * (1 - smooth(u, 2, 13))) * engine.push;
   else halt += feel.stop * body.gas;
   if (u > 0.3) halt += feel.stop * body.brake;
   else if (!input.gas) drive -= 3.7 * body.brake * (1 - clamp(-u / BACK, 0, 1));
-  const hang = u > 0 ? feel.ease * (1 - body.gas) * smooth(fast, 0.5, 7) : 0; // 발을 떼면 엔진이 붙잡는다
+  const hang = u > 0 ? feel.ease * (1 - body.gas) * smooth(fast, 0.5, engine.recharging ? 3 : 7) : 0; // 발을 떼면 엔진이나 모터가 붙잡는다
   const spare = left(used * (0.95 - loose * 0.9));
   // 돌면서 멈출 때는 앞바퀴가 더 맡는다. 뒷바퀴까지 세게 잡으면 뒤가 흘러 가려던 길을 놓친다.
   const share = onFront / (onFront + onRear);

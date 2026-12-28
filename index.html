@@ -8,7 +8,7 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://seung-won-yu.github.io/car-3d-showroom/" />
     <meta property="og:title" content="3D 자동차 쇼룸" />
-    <meta property="og:description" content="차 네 대를 돌려 보고, 운전석에 앉아 보고, 직접 몰아 봐요." />
+    <meta property="og:description" content="차 다섯 대를 돌려 보고, 운전석에 앉아 보고, 직접 몰아 봐요." />
     <meta property="og:image" content="https://seung-won-yu.github.io/car-3d-showroom/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -57,7 +57,7 @@
           <button id="photo-close" class="tab" type="button">닫기</button>
         </div>
         <p class="clock" data-in="drive result replay"><span id="lap">0.0</span><span class="unit">초</span></p>
-        <p class="speed" data-in="drive replay"><span id="speed">0</span><span class="unit">km/h</span></p>
+        <p id="pace" class="speed" data-in="drive replay"><span class="gear"></span><span id="speed">0</span><span class="unit">km/h</span><span class="line"><i></i></span></p>
         <p id="lap-gate" class="gate" data-in="drive"></p>
         <p id="lap-note" class="note" data-in="drive result replay" role="status"></p>
         <svg id="map" class="map" data-in="drive" aria-hidden="true"><path class="under" /><path /><line /><circle class="ghost" r="2.8" /><circle class="me" r="3.4" /></svg>

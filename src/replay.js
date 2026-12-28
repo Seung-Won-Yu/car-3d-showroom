@@ -141,9 +141,10 @@ export class Replay extends Drive {
     this.push.along += (pull - this.push.along) * ease(9, dt);
     this.push.across += (at.spin * ahead - this.push.across) * ease(12, dt);
     body.slide = clamp((Math.abs(across + at.spin * rear) - 0.7) / 3, 0, 1);
-    const need = (this.push.along + 0.2 + 0.0014 * ahead * ahead) / (feel.pull * Math.max(0.15, 1 - (Math.max(0, ahead) / feel.top) ** 1.6));
-    this.input.gas = clamp(need, 0, 1);
-    this.input.brake = Number(this.push.along < -3);
+    // 속도가 변한 만큼에서 그때 페달을 얼마나 밟았는지 되짚는다
+    const need = this.push.along + 0.2 + 0.0014 * ahead * ahead + feel.ease;
+    this.input.gas = clamp(need / (feel.pull * Math.max(0.15, 1 - (Math.max(0, ahead) / feel.top) ** 1.6) + feel.ease), 0, 1);
+    this.input.brake = Number(this.push.along < -1.4 - feel.ease);
     this.revving = this.engine.step(dt, { ahead, gas: this.input.gas });
     if (dt) course.strike({ ...body, size: car.spec.size });
     const past = course.beyond(this.gate, this.on.along);
@@ -163,7 +164,7 @@ export class Replay extends Drive {
     const jumped = this.jumped;
     if (dt || jumped) this.pose(this.time, dt);
     this.seat(dt);
-    this.brake += (this.input.brake - this.brake) * ease(24, dt);
+    this.brake += ((this.input.brake || this.engine.charge > 0.5 ? 1 : 0) - this.brake) * ease(24, dt);
     const floor = this.scenery(dt, this.time);
     this.film(real, dt, jumped);
     if (this.shot?.kind !== "seat") this.ghost.clear(stage.camera.position, body, this.held || ["side", "chase"].includes(this.shot.kind));

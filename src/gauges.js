@@ -49,7 +49,7 @@ const lap = (time) => (time === null ? "" : time.toFixed(1));
 // 전시장에 서 있을 때
 export const parked = () => {
   const now = new Date();
-  return { speed: 0, rpm: 0, gear: "P", load: 0, lap: null, best: null, passed: "", spot: null, clock: `${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}` };
+  return { speed: 0, rpm: 0, gear: "P", load: 0, boost: 0, charge: 0, lap: null, best: null, passed: "", spot: null, clock: `${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}` };
 };
 
 // 화면마다 그리는 법. s는 parked()와 같은 모양이고, key가 달라졌을 때만 다시 그린다.
@@ -114,13 +114,45 @@ const SCREENS = {
   hondae: {
     screen_drive: {
       wide: 512,
-      key: (s) => `${s.speed}/${s.gear}/${Math.round(s.load * 24)}`,
+      key: (s) => `${s.speed}/${s.gear}/${Math.round(s.load * 24)}/${Math.round(s.charge * 12)}`,
+      // 왼쪽 아래로는 충전, 오른쪽으로는 쓰는 힘이 찬다
       draw(pen, w, h, s) {
-        arc(pen, w / 2, h * 0.56, h * 0.41, -120, 120, 7, "#24303c");
-        if (s.load > 0.02) arc(pen, w / 2, h * 0.56, h * 0.41, -120, -120 + 240 * s.load, 7, "#37c871");
+        const ring = (from, to, color) => arc(pen, w / 2, h * 0.56, h * 0.41, from, to, 9, color);
+        const charging = s.charge > 0.04;
+        ring(-120, -62, "#173a29");
+        ring(-58, 120, "#24303c");
+        if (charging) ring(-60 - 60 * s.charge, -62, "#37c871");
+        else if (s.load > 0.02) ring(-58, -58 + 178 * s.load, "#dfe9f2");
         write(pen, String(s.speed), w / 2, h * 0.52, h * 0.36);
-        write(pen, "km/h", w / 2, h * 0.76, h * 0.1, { color: "#94a1ad", weight: 500 });
+        write(pen, charging ? "충전" : "km/h", w / 2, h * 0.76, h * 0.1, { color: charging ? "#5fe39a" : "#94a1ad", weight: charging ? 700 : 500 });
         write(pen, s.gear, w * 0.9, h * 0.5, h * 0.2);
+      },
+    },
+  },
+
+  rodius: {
+    // 운전대 너머의 가로로 긴 표시창. 터보 압력이 차오르는 것이 보인다
+    screen_driver: {
+      wide: 1024,
+      key: (s) => `${s.gear}/${Math.round(s.boost * 20)}/${s.lap === null ? s.clock : lap(s.lap)}`,
+      draw(pen, w, h, s) {
+        const on = "#ffb45c", off = "#3a2716";
+        write(pen, s.gear, w * 0.085, h * 0.54, h * 0.66, { color: on });
+        write(pen, "터보", w * 0.2, h * 0.54, h * 0.32, { color: "#b9824a", align: "left" });
+        for (let i = 0; i < 20; i += 1) {
+          pen.fillStyle = i < Math.round(s.boost * 20) ? on : off;
+          pen.fillRect(w * (0.305 + i * 0.0205), h * 0.3, w * 0.013, h * 0.44);
+        }
+        write(pen, s.lap === null ? s.clock : lap(s.lap), w * 0.94, h * 0.54, h * 0.56, { color: on, align: "right" });
+      },
+    },
+    screen_radio: {
+      wide: 384,
+      key: (s) => (s.lap === null ? s.clock : s.passed),
+      draw(pen, w, h, s) {
+        pen.fillStyle = "#8fae2a";
+        pen.fillRect(0, 0, w, h);
+        write(pen, s.lap === null ? s.clock : `게이트 ${s.passed}`, w / 2, h * 0.54, h * (s.lap === null ? 0.6 : 0.4), { color: "#1b2408", weight: 700 });
       },
     },
   },
@@ -134,8 +166,11 @@ const DIALS = {
   ],
 };
 
-// 모델에 있는 바늘: 회전수 1000마다 도는 각도
-const NEEDLES = { turbo: { needle_rpm: { gain: 29.6 / 1000, value: (s) => s.rpm } } };
+// 모델에 있는 바늘: 회전수 1이나 시속 1km마다 도는 각도
+const NEEDLES = {
+  turbo: { needle_rpm: { gain: 29.6 / 1000, value: (s) => s.rpm } },
+  rodius: { needle_rpm: { gain: 25 / 1000, value: (s) => s.rpm }, needle_speed: { gain: 0.9, value: (s) => s.speed } },
+};
 
 function canvas(width, height) {
   const sheet = Object.assign(document.createElement("canvas"), { width, height });
