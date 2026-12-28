@@ -499,7 +499,7 @@ export class City extends Land {
     super(stage, { name: "city", low: 0.1, place: PLACE, shaders: { air: AIR, road: ROAD, sky: SKY, thing: THING }, sheet: SHEET });
     this.look.words = { value: null };
     this.glass = new Glass(this.look);
-    this.plume = new Plume(this.look, AIR, "vec3(0.42, 0.47, 0.55)");
+    this.plume = new Plume(this.look, AIR, { road: "vec3(0.62, 0.68, 0.78)" });
     this.root.add(this.plume.mesh);
   }
 
@@ -570,6 +570,6 @@ export class City extends Land {
     const alive = super.step(dt, state);
     this.lit = mix(this.lit, smooth(this.sunAt(state.on), 0.45, 0.85), ease(14, dt));
     if (state.calm) return alive;
-    return this.plume.step(dt, this.look.time.value, state, state.on.y, this.body, smooth(Math.abs(state.ahead), 10, 30) * 0.22) || alive;
+    return this.plume.step(dt, this.look.time.value, state, this.body, { ...this.stir(state), always: smooth(Math.abs(state.ahead), 6, 24) * 0.4 }) || alive;
   }
 }

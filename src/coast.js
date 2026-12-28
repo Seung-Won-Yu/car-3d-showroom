@@ -12,8 +12,9 @@ import {
 import { PAINT } from "./course.js";
 import { Glass, reflectOf, seen } from "./glass.js";
 import { haloVertex } from "./glsl.js";
-import { airOf, BAKED, CAST, Land, repeat, thingOf } from "./land.js";
+import { airOf, BAKED, CAST, CRACKS, Land, repeat, thingOf } from "./land.js";
 import { clamp, ease, mix, smooth } from "./motion.js";
+import { Plume } from "./plume.js";
 import { routeOf } from "./route.js";
 
 const SUN = new Vector3(-0.66, Math.tan((37 * Math.PI) / 180) * 0.83, 0.5).normalize(); // 그림자를 구운 해의 방향(tools/places/coast.py)과 같다. 밤에는 달이 뜬다
@@ -90,7 +91,7 @@ const LAND = `
 // ---- 길: 방파제 옆은 바랜 아스팔트, 언덕은 미끄럼을 막는 동그라미가 찍힌 시멘트 포장
 const ROAD = `
   varying vec3 world; 
-  ${AIR} ${CAST} ${PAINT} ${BAKED}
+  ${AIR} ${CAST} ${CRACKS} ${PAINT} ${BAKED}
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
@@ -112,8 +113,8 @@ const ROAD = `
     float ring = length(fract(cell / vec2(0.34, 0.30)) * vec2(0.34, 0.30) - vec2(0.17, 0.15));
     slab *= 1.0 - stripe(ring - 0.09, 0.013) * smoothstep(2.5, 2.3, abs(at.x)) * smoothstep(20.0, 7.0, far) * 0.32;
     tar = mix(tar, slab, hill);
-    float crack = 1.0 - smoothstep(0.002, 0.008, abs(texture2D(grain, world.xz * 0.041).a - 0.5));
-    crack = max(crack * smoothstep(0.44, 0.56, wide.b), (1.0 - smoothstep(0.004, 0.014, abs(near.a - 0.5))) * smoothstep(0.54, 0.64, wide.r));
+    float crack = cracks(world.xz * 0.041, 0.009);
+    crack = max(crack, (1.0 - smoothstep(0.004, 0.014, abs(near.a - 0.5))) * smoothstep(0.54, 0.64, wide.r));
     tar *= 1.0 - crack * 0.38 * close;
 
     float chipped = smoothstep(0.26, 0.5, fine.g * 0.5 + near.g * 0.55 + 0.08);
@@ -371,6 +372,8 @@ export class Coast extends Land {
     super(stage, { name: "coast", low: 0.06, place: PLACE, shaders: { air: AIR, land: LAND, road: ROAD, sky: SKY, thing: THING }, sheet: SHEET });
     Object.assign(this.look, { lampsAt: { value: null }, wet: { value: 1 }, beacon: { value: new Vector3() } });
     this.glass = new Glass(this.look, SEA);
+    this.plume = new Plume(this.look, AIR, { road: "vec3(0.62, 0.62, 0.62)", side: "vec3(0.50, 0.46, 0.39)" });
+    this.root.add(this.plume.mesh);
   }
 
   parts(got) {
@@ -486,6 +489,7 @@ export class Coast extends Land {
       this.lit = mix(this.lit, this.bright[clamp(j, 0, rows - 1) * columns + clamp(i, 0, columns - 1)], ease(10, dt));
     }
     this.drifting = !state.calm; // 파도는 멈추지 않는다
-    return alive;
+    if (state.calm) return alive;
+    return this.plume.step(dt, this.look.time.value, state, this.body, { ...this.stir(state), always: 0 }) || alive;
   }
 }

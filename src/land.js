@@ -85,6 +85,14 @@ export const BAKED = `
   uniform sampler2D shadow;
   vec3 baked(vec2 at) { return texture2D(shadow, vec2(at.y / lap, 0.5 - at.x / ${(ACROSS * 2).toFixed(1)})).rgb; }`;
 
+// 길의 갈라진 금. 결을 잘게 흩뜨리고 군데군데 끊어서 동그랗게 이어지지 않는다
+export const CRACKS = `
+  float cracks(vec2 at, float wide) {
+    vec2 torn = at + (texture2D(grain, at * 7.0).gb - 0.5) * 0.016;
+    float line = 1.0 - smoothstep(wide * 0.2, wide, abs(texture2D(grain, torn).a - 0.5));
+    return line * smoothstep(0.46, 0.60, texture2D(grain, at * 2.3 + 0.37).b);
+  }`;
+
 // 해가 차에 가려 생기는 그림자. 차를 네 높이의 둥근 네모로 보고 겹친다.
 export const CAST = `
   uniform vec3 size;
@@ -500,5 +508,11 @@ export class Land extends Course {
     look.still.value = state.calm ? 0 : 1;
     look.ride.value.set(state.on.y, state.on.slope * Math.cos(state.on.heading - state.heading), smooth(Math.abs(state.ahead), 4, 30));
     return alive;
+  }
+
+  // 바퀴가 무엇을 얼마나 일으키는지: 미끄러지는 정도(slip)와 길섶을 밟은 정도(soft)
+  stir({ on, across, slide }) {
+    const { half } = this.route;
+    return { slip: Math.max(smooth(Math.abs(across), 1.2, 5), slide) * 0.8, soft: smooth(on.away, half - 1.2, half + 0.4) };
   }
 }

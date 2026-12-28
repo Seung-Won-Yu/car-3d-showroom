@@ -1,8 +1,9 @@
 // 산길: 운해 위로 난 가을 아침 길. 911이 달린다.
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, Vector3 } from "three";
 import { PAINT } from "./course.js";
-import { airOf, BAKED, CAST, Land } from "./land.js";
+import { airOf, BAKED, CAST, CRACKS, Land } from "./land.js";
 import { smooth } from "./motion.js";
+import { Leaves, Plume } from "./plume.js";
 import { aside, routeOf } from "./route.js";
 
 const SUN = new Vector3(-0.77, Math.tan((26 * Math.PI) / 180), 0.64).normalize(); // 그림자를 구운 해의 방향(tools/places/pass.py)과 같다
@@ -68,7 +69,7 @@ const LAND = `
 // ---- 길
 const ROAD = `
   varying vec3 world; 
-  ${AIR} ${CAST} ${PAINT} ${BAKED}
+  ${AIR} ${CAST} ${CRACKS} ${PAINT} ${BAKED}
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
@@ -82,8 +83,8 @@ const ROAD = `
     // 덧댄 자국과 갈라진 금
     float patch_ = smoothstep(0.63, 0.65, texture2D(grain, vec2(floor(every(7.0)) * 0.137, floor(at.x / 1.8 + 8.0) * 0.271)).r);
     tar *= 1.0 - patch_ * 0.24;
-    float crack = 1.0 - smoothstep(0.004, 0.02, abs(texture2D(grain, world.xz * 0.037).a - 0.5));
-    tar *= 1.0 - crack * 0.42 * close * smoothstep(0.45, 0.6, wide.b);
+    float crack = cracks(world.xz * 0.037, 0.016);
+    tar *= 1.0 - crack * 0.45 * close;
 
     float chipped = smoothstep(0.2, 0.42, fine.g * 0.5 + wide.r * 0.5 + 0.12);
     float edge = stripe(abs(at.x) - ${(half - 0.28).toFixed(2)}, 0.075) * chipped;
@@ -199,6 +200,9 @@ const SHEET = { tiles: [[0, 0, 384, 1024], [384, 0, 384, 1024], [768, 0, 384, 10
 export class Pass extends Land {
   constructor(stage) {
     super(stage, { name: "pass", place: PLACE, shaders: { air: AIR, land: LAND, road: ROAD, sky: SKY }, sheet: SHEET });
+    this.plume = new Plume(this.look, AIR, { road: "vec3(0.60, 0.60, 0.61)", side: "vec3(0.36, 0.26, 0.17)" });
+    this.litter = new Leaves(this.look, AIR);
+    this.root.add(this.plume.mesh, this.litter.mesh);
   }
 
   parts(got) {
@@ -284,5 +288,15 @@ export class Pass extends Land {
     for (const [name, values] of Object.entries({ position, normal, paint, spot })) geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), 3));
     geometry.setIndex(index);
     return new Mesh(geometry, this.shader(STEEL_VERTEX, STEEL_FRAGMENT, { side: DoubleSide }));
+  }
+
+  step(dt, state) {
+    const alive = super.step(dt, state);
+    if (state.calm) return alive;
+    const { time } = this.look;
+    const stir = this.stir(state);
+    const smoke = this.plume.step(dt, time.value, state, this.body, { ...stir, always: 0 });
+    const leaves = this.litter.step(dt, time.value, state, this.body, smooth(state.on.away, 1.4, half));
+    return smoke || leaves || alive;
   }
 }

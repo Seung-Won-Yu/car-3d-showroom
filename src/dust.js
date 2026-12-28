@@ -1,7 +1,7 @@
 // 황무지: 해가 기울 무렵 붉은 흙 위로 곧게 난 낡은 포장길. 팰컨이 달린다.
 import { BoxGeometry, DoubleSide, Mesh, Vector3 } from "three";
 import { PAINT } from "./course.js";
-import { airOf, BAKED, CAST, Land, repeat, thingOf } from "./land.js";
+import { airOf, BAKED, CAST, CRACKS, Land, repeat, thingOf } from "./land.js";
 import { smooth } from "./motion.js";
 import { Plume } from "./plume.js";
 import { aside, routeOf } from "./route.js";
@@ -72,7 +72,7 @@ const LAND = `
 // ---- 길: 햇볕에 바랜 포장 위로 붉은 흙이 밀려와 있다
 const ROAD = `
   varying vec3 world; 
-  ${AIR} ${CAST} ${PAINT} ${BAKED}
+  ${AIR} ${CAST} ${CRACKS} ${PAINT} ${BAKED}
   void main() {
     vec3 ray = world - cameraPosition;
     float far = length(ray);
@@ -84,7 +84,7 @@ const ROAD = `
     tar *= mix(1.0, 0.5 + fine.r * 1.0, close * 0.8);
     float patch_ = smoothstep(0.6, 0.62, texture2D(grain, vec2(floor(every(9.0)) * 0.171, floor(at.x / 1.9 + 8.0) * 0.231)).r);
     tar *= 1.0 - patch_ * 0.26;
-    float crack = 1.0 - smoothstep(0.005, 0.024, abs(texture2D(grain, world.xz * 0.041).a - 0.5));
+    float crack = cracks(world.xz * 0.041, 0.02);
     crack = max(crack, (1.0 - smoothstep(0.004, 0.02, abs(near.a - 0.5))) * smoothstep(0.5, 0.62, wide.r));
     tar *= 1.0 - crack * 0.5 * close;
 
@@ -232,7 +232,7 @@ const POST_FRAGMENT = `
 export class Dust extends Land {
   constructor(stage) {
     super(stage, { name: "dust", low: 0.08, place: PLACE, shaders: { air: AIR, land: LAND, road: ROAD, sky: SKY, thing: THING }, sheet: SHEET });
-    this.plume = new Plume(this.look, AIR, "vec3(0.60, 0.33, 0.19)");
+    this.plume = new Plume(this.look, AIR, { road: "vec3(0.60, 0.33, 0.19)" });
     this.root.add(this.plume.mesh);
   }
 
@@ -263,8 +263,6 @@ export class Dust extends Land {
   step(dt, state) {
     const alive = super.step(dt, state);
     if (state.calm) return alive;
-    const { on } = state;
-    const loose = Math.max(smooth(on.away, half - 1.2, half + 0.4), smooth(Math.abs(state.across), 1.2, 5) * 0.8);
-    return this.plume.step(dt, this.look.time.value, state, on.y, this.body, loose) || alive;
+    return this.plume.step(dt, this.look.time.value, state, this.body, { ...this.stir(state), always: 0.03 }) || alive;
   }
 }
