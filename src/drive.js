@@ -346,7 +346,8 @@ export class Drive {
     const { body, now } = this;
     const { width, height } = this.frame;
     const tall = width < height;
-    const pace = this.calm.matches ? 0 : smooth(this.speed, 3, 26);
+    const calm = this.calm.matches;
+    const pace = calm ? 0 : smooth(this.speed, 3, 26);
     // 미끄러질 때는 차 머리가 아니라 실제로 가는 쪽을 조금 더 본다.
     const drift = body.ahead > 2 ? Math.atan2(body.across, body.ahead) * 0.6 : 0;
     this.lookAz += wrap(body.heading + drift + Math.PI - this.lookAz) * ease(4.6, dt);
@@ -354,7 +355,7 @@ export class Drive {
     const goal = {
       az: now.az + wrap(this.lookAz - now.az),
       pol: (tall ? 1.24 : 1.31) + this.course.low + Math.atan(this.climb) * 0.9,
-      dist: long * (tall ? 1.95 : 1.9) + pace * 0.5 + (this.calm.matches ? 0 : this.push.along * 0.035), // 튀어 나가면 멀어지고 멈추면 다가온다
+      dist: long * (tall ? 1.95 : 1.9) + pace * 0.5 + (calm ? 0 : this.push.along * 0.06), // 튀어 나가면 멀어지고 멈추면 다가온다
       y: 0.95,
       fov: (tall ? 58 : 40) + pace * 9,
       shift: tall ? 0.02 : 0.03,
@@ -370,8 +371,10 @@ export class Drive {
     this.lead = mix(this.lead, goal.ahead, pull);
     this.from.x *= 1 - pull;
     this.from.z *= 1 - pull;
-    now.x = body.x + this.from.x - Math.sin(this.lookAz) * this.lead;
-    now.z = body.z + this.from.z - Math.cos(this.lookAz) * this.lead;
+    const [sin, cos] = [Math.sin(this.lookAz), Math.cos(this.lookAz)];
+    const swing = calm ? 0 : this.push.across * 0.03; // 도는 동안 차가 화면에서 바깥으로 조금 밀린다
+    now.x = body.x + this.from.x - sin * this.lead - cos * swing;
+    now.z = body.z + this.from.z - cos * this.lead + sin * swing;
     const { camera } = this.stage;
     aim(camera, { ...now, y: now.y + this.on.y + this.climb * this.lead }, this.frame);
     this.tremble(camera, 0.16);
