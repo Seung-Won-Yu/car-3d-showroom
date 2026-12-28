@@ -48,7 +48,54 @@ function slim(primitive) {
     accessor.setArray(kept);
   }
   primitive.getIndices().setArray(less);
+  mend(primitive);
   return [index.length / 3, less.length / 3];
+}
+
+// 면을 줄이면 모서리에서 꺾인 표면 방향이 옆의 넓은 면까지 번져 얼룩처럼 비친다.
+// 넓은 면에서 한 꼭짓점만 크게 어긋나 있으면, 그 면이 쓸 꼭짓점을 따로 만들어 나머지 꼭짓점의 방향에 맞춘다.
+const WIDE = 0.5e-4; // 이보다 넓은 면만 고친다(m²)
+const [BENT, FLAT] = [0.88, 0.96]; // 면의 방향과 어긋났다고 볼 코사인, 맞다고 볼 코사인
+
+function mend(primitive) {
+  const index = primitive.getIndices().getArray();
+  const place = primitive.getAttribute("POSITION").getArray();
+  const normal = primitive.getAttribute("NORMAL").getArray();
+  const count = place.length / 3;
+  const extra = []; // [본뜬 꼭짓점, 새 방향]
+  const made = new Map();
+  for (let k = 0; k < index.length; k += 3) {
+    const corners = [index[k], index[k + 1], index[k + 2]];
+    const [a, b, c] = corners.map((i) => place.subarray(i * 3, i * 3 + 3));
+    const [u, v] = [b.map((value, j) => value - a[j]), c.map((value, j) => value - a[j])];
+    const face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const long = Math.hypot(...face);
+    if (long / 2 < WIDE) continue;
+    const facing = corners.map((i) => (normal[i * 3] * face[0] + normal[i * 3 + 1] * face[1] + normal[i * 3 + 2] * face[2]) / long);
+    const sign = Math.sign(facing[0] + facing[1] + facing[2]);
+    const good = corners.filter((_, j) => facing[j] * sign > FLAT);
+    if (!good.length) continue;
+    corners.forEach((i, j) => {
+      if (facing[j] * sign > BENT) return;
+      const sum = [0, 1, 2].map((axis) => good.reduce((total, other) => total + normal[other * 3 + axis], 0));
+      const size = Math.hypot(...sum);
+      const way = sum.map((value) => value / size);
+      const key = `${i} ${way.map((value) => Math.round(value * 16))}`; // 이웃한 면끼리는 같은 꼭짓점을 쓴다
+      if (!made.has(key)) made.set(key, count + extra.push([i, way]) - 1);
+      index[k + j] = made.get(key);
+    });
+  }
+  if (!extra.length) return;
+  for (const name of primitive.listSemantics()) {
+    const accessor = primitive.getAttribute(name);
+    const width = accessor.getElementSize();
+    const array = accessor.getArray();
+    const grown = new Float32Array(array.length + extra.length * width);
+    grown.set(array);
+    extra.forEach(([from, way], i) => grown.set(name === "NORMAL" ? way : array.subarray(from * width, (from + 1) * width), array.length + i * width));
+    accessor.setArray(grown);
+  }
+  primitive.getIndices().setArray(index);
 }
 
 // patch.fill: 덮어 칠할 네모 [x, y, 너비, 높이, 색](0~1), patch.areas: 덮어 칠할 다각형 [색, x, y, x, y, …],
