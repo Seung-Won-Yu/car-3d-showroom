@@ -9,7 +9,14 @@ out="$here/../../public/places/$place"
 work=${WORK:-$(mktemp -d)}
 blender=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}
 run() { "$blender" -b --factory-startup --python-exit-code 1 --python "$@" 2>&1 | { grep -E "^(나무|땅|물건|trees)|Error|line [0-9]+, in" || true; }; }
-pack() { npx --yes -p @gltf-transform/cli@4.5.1 gltf-transform meshopt "$1" "$2" --level high --quantize-position 14 --quantize-normal 8 --quantize-generic 8 > /dev/null; }
+tidy() { npx --yes -p @gltf-transform/cli@4.5.1 gltf-transform "$@" > /dev/null; }
+# 값을 짧게 적은 뒤에 같은 점을 합쳐야 Blender가 잘게 나눠 적은 점이 하나로 모인다
+pack() {
+  local small=(--quantize-position 14 --quantize-normal 8 --quantize-generic 12)
+  tidy quantize "$1" "$work/small.glb" "${small[@]}"
+  tidy weld "$work/small.glb" "$work/small.glb"
+  tidy meshopt "$work/small.glb" "$2" --level high "${small[@]}"
+}
 
 mkdir -p "$out"
 node --input-type=module -e '
