@@ -139,7 +139,7 @@ function alignCar(label, smooth) {
   row.scrollTo({ left, behavior: smooth && !calm.matches ? "smooth" : "instant" });
 }
 
-const line = () => (invite?.spec === spec ? invite.text : spec.line);
+const line = () => (invite?.spec === spec ? invite.text : view === "interior" ? spec.inside : spec.line);
 const say = (text = line()) => put(lineEl, text);
 
 // 길을 다 받을 때까지 기다린다. 오래 걸리면 note에 알리고 끝나면 평소의 글(usual)로 되돌린다. 그사이 다른 것을 골랐거나 받지 못했으면 false
@@ -229,6 +229,7 @@ function measure() {
 
 function applyView(options) {
   face(view);
+  say();
   app.dataset.near = "false";
   measure();
   stage.rig.setView(spec.views[view], options);
@@ -293,7 +294,6 @@ async function pickCar(id, { first = false, paint } = {}) {
     spots.wear(car);
     check("paint", car.paintId);
     setDoors(car.open);
-    say();
     applyView({ snap: true });
     app.dataset.ready = "true";
     performance.mark(`car:${id}`);
@@ -431,7 +431,6 @@ function leaveDrive() {
     cockpit.stop();
     invite = null;
     describe();
-    say();
     enter("show");
     check("view", view);
     applyView({ snap: true });

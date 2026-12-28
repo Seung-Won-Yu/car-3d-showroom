@@ -6,6 +6,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adapt
+from carkit import tube
 
 src, out = adapt.paths()
 car = adapt.Car(src, "+z", 1.747)  # 원본은 길이 2.75, 실제 차는 4.81 m
@@ -41,11 +42,21 @@ sill_inside = [(1262, 312), (1230, 314), (965, 323), (465, 320), (330, 313), (30
 rim = lambda lo, hi: (lo > [-0.61, 0.69, 0.36]).all(1) & (hi < [-0.23, 1.06, 0.58]).all(1) & (lo[:, 0] < -0.59)
 car.move("steer", mat="FF_interior", where=rim, frm="body")
 car.spin("steer")
+# 각진 핸들 테두리를 둥글게 나눈다. 살까지 나누면 납작한 판이 부풀어서 테두리만 고른다
+car.move("rim", where=lambda lo, hi: hi[:, 1] > 1, frm="steer")
+rest = [p for p in car.parts if p.group != "rim"]
+car.parts = car.find(group="rim")
+car.smooth(least=0.0002)
+car.parts += rest
+car.move("steer", frm="rim")
+# 옆 거울의 유리판. 테두리는 쇼룸이 어둡게 칠한다
+car.recast("mirror_side", old=body, where=lambda lo, hi: (np.minimum(abs(lo), abs(hi)) > [0.87, 0.985, 0.43]).all(1) & (np.maximum(abs(lo), abs(hi)) < [1.04, 1.10, 0.49]).all(1))
 # 좌석과 계기판은 문 자리와 겹쳐 보여도 차체에 남긴다. 문에 달린 것은 내장재와 손잡이뿐이다
 car.move("stay", mat="FF_interior", where=lambda lo, hi: ((hi - lo)[:, 2] < 2.5) & (abs(middle(lo, hi)[:, 0]) < 0.75), frm="body")
 for side, left in (("l", 1), ("r", -1)):
     door = f"door_{side}"
     car.move(door, mat=body, where=lambda lo, hi: (lo[:, 0] * left > 0.85) & (hi[:, 0] * left > 0.85) & (lo[:, 1] > 0.9) & (hi[:, 1] < 1.12) & (lo[:, 2] > 0.42) & (hi[:, 2] < 0.6))
+    car.move(door, mat="mirror_side", where=lambda lo, hi: lo[:, 0] * left > 0.8)
     car.move(door, mat="FF_windows", where=lambda lo, hi: (middle(lo, hi)[:, 0] * left > 0.6) & (middle(lo, hi)[:, 1] > 1.05) & (hi[:, 2] > 0.5) & (hi[:, 2] < 0.65))
     car.jamb(door, trace(skin), trace(trim), "jamb", skin=body, trim="FF_interior")
     car.jamb(door, trace(sill), trace(sill_inside), "seal", skin=body, trim="FF_interior", both=False)
@@ -61,6 +72,8 @@ car.recast("signal", old=body, where=lambda lo, hi: (lo[:, 1] > 0.44) & (hi[:, 1
 car.recast("tail", old=body, tone=lambda c: (c[:, 0] > 0.55) & (c[:, 1] < 0.16) & (c[:, 2] < 0.16))
 # 룸미러의 거울 면. 실내와 한 덩어리라서 기울어진 평면 위에 있는 면만 고른다
 car.recast("mirror", old="FF_interior", faces=lambda c: (abs(c @ [0.36, 0, 0.93] - 0.4) < 0.003) & (abs(c[:, 0]) < 0.13) & (abs(c[:, 1] - 1.225) < 0.05))
+# 룸미러가 떠 있지 않게 천장에 매단다. carkit은 (x, -z, y)로 받는다
+car.add([tube([(x, -z, y) for x, y, z in ((-0.012, 1.228, 0.448), (-0.010, 1.252, 0.443), (-0.004, 1.276, 0.418), (0, 1.300, 0.380))], 0.0065, "stalk", sides=10)])
 car.recast("cover", old="FF_windows", where=lambda lo, hi: (hi - lo).max(1) < 0.5)
 
 car.look(body, "paint_mask", metal=1, rough=1, error=0, maps={"color": 2048, "normal": 2048, "rough": 1024})
@@ -69,7 +82,8 @@ car.look("seal", "rubber", color=[0.01, 0.01, 0.01], rough=0.7, metal=0)
 car.look("FF_windows", "glass", alpha=0.42)
 car.look("cover", "lens", alpha=0.18)
 car.look("lamp", "light_head", color=[0.8, 0.82, 0.84], glow=[0.3, 0.3, 0.3], rough=0.3, metal=0)
-car.look("mirror", "mirror", color=[0.7, 0.7, 0.72], rough=0.03, metal=1)
+car.look("stalk", "metal", color=[0.05, 0.05, 0.052], rough=0.35, metal=0.6, error=0)
+car.look("mirror|mirror_side", "mirror", color=[0.7, 0.7, 0.72], rough=0.03, metal=1)
 car.look("signal", "light_signal", color=[0.65, 0.17, 0.01], rough=0.3, metal=0)
 car.look("tail", "light_tail", color=[0.4, 0.004, 0.003], glow=[0.14, 0.001, 0], rough=0.35, metal=0)
 car.look("FF_underside_wheels", "running_gear", metal=1, rough=1, error=0.2, maps={"color": 1024, "normal": 2048, "rough": 512})

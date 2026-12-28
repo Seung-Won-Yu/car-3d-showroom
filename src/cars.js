@@ -1,5 +1,5 @@
 // 차마다 다른 값은 모두 여기에 둔다. 길이 단위는 m, 차 앞쪽이 +z, 운전석에서 본 왼쪽이 +x. size는 너비, 높이, 길이.
-// 맨 앞 차가 처음 뜬다. short는 차 고르는 줄에 쓰고, bytes(car.glb 크기)는 그 차의 불러오는 비율을 보여 줄 때 쓴다.
+// 맨 앞 차가 처음 뜬다. short는 차 고르는 줄에, inside는 실내를 볼 때 소개 글 대신 쓰고, bytes(car.glb 크기)는 그 차의 불러오는 비율을 보여 줄 때 쓴다.
 //
 // spots: 눌러 보는 특징. at은 점을 찍는 자리, face는 그 자리가 바라보는 쪽(뒤로 돌아가면 점을 숨긴다),
 //        see는 다가가서 보는 각도와 거리, act는 함께 일어나는 일(doors, dark, 색 이름)
@@ -46,6 +46,7 @@ export const cars = [
     name: "포르쉐 911 터보 S",
     short: "911 터보 S",
     line: "뒤에 엔진을 얹은 네 바퀴 굴림 스포츠카예요.",
+    inside: "회전계가 계기판 한가운데 있어요.",
     credit: { title: "Porsche 911 with interior", author: "n.brizitskaya", url: "https://sketchfab.com/3d-models/porsche-911-with-interior-877b1bc1739f4a2bb65d62fd7ffd9f75" },
     bytes: 2_921_000,
     size: [2.03, 1.31, 4.53],
@@ -67,8 +68,9 @@ export const cars = [
     name: "포드 팰컨 GT",
     short: "팰컨 GT",
     line: "1973년 호주에서 태어난 머슬카예요.",
+    inside: "호주는 왼쪽으로 달려서 운전석이 오른쪽에 있어요.",
     credit: { title: "Ford Falcon GT 1973", author: "Tom Zimmermann", url: "https://sketchfab.com/3d-models/ford-falcon-gt-1973-13d628c752db4ae0acb755e3ba927aa0" },
-    bytes: 4_122_000,
+    bytes: 4_153_000,
     size: [2.09, 1.37, 4.81],
     doorAngle: deg(62),
     paints: [paints.orange, paints.yellow, paints.red, paints.white, paints.black],
@@ -87,8 +89,9 @@ export const cars = [
     name: "현대 N 비전 74",
     short: "N 비전 74",
     line: "포니 쿠페를 오늘로 데려온 콘셉트카예요.",
+    inside: "뒷자리 대신 경주차처럼 뼈대를 둘렀어요.",
     credit: { title: "HYUNDAI CAR N74 (N Vision74)", author: "MojoLeeDa", url: "https://sketchfab.com/3d-models/hyundai-car-n74-n-vision74-3666c797cf9c44089fbc5f791e65b033", more: "실내는 원본에 없어서 새로 만들었어요." },
-    bytes: 4_707_000,
+    bytes: 4_859_000,
     size: [2.08, 1.29, 4.95],
     doorAngle: deg(60),
     paints: [paints.silver, paints.white, paints.blue, paints.red, paints.black],
@@ -108,8 +111,9 @@ export const cars = [
     name: "혼다 e",
     short: "혼다 e",
     line: "동그란 전조등이 귀여운 전기차예요.",
+    inside: "대시보드 양 끝 화면이 옆 거울이에요.",
     credit: { title: "FREE // Honda E (Detailed Interior) 2021", author: "Alex Murias", url: "https://sketchfab.com/3d-models/free-honda-e-detailed-interior-2021-814cf3f8cfd64594b1c4f96e873c3cef" },
-    bytes: 5_821_000,
+    bytes: 5_969_000,
     size: [1.73, 1.52, 3.89],
     doorAngle: deg(58),
     paints: [paints.white, paints.blue, paints.yellow, paints.red, paints.black],
@@ -129,6 +133,7 @@ export const cars = [
     name: "쌍용 로디우스",
     short: "로디우스",
     line: "온 식구가 타는 커다란 디젤 미니밴이에요.",
+    inside: "계기판이 대시보드 가운데에 있어요.",
     credit: { title: "Ssangyong Rodius 2010", author: "arkviz", url: "https://sketchfab.com/3d-models/ssangyong-rodius-2010-31bc81ec74a04d52add496c9c3c9ea79" },
     bytes: 3_338_000,
     size: [2.25, 1.85, 5.19],

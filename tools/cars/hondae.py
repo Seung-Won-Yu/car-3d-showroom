@@ -2,6 +2,8 @@
 import os
 import sys
 
+import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import adapt
 
@@ -27,6 +29,8 @@ for side, left in (("l", 1), ("r", -1)):
 car.move("steer", node=r"^(?!BaseTraseraVolante_)(?!.*Intermitentes).*Volante", frm="body")
 car.spin("steer", node="^BaseCueroVolante")
 car.recast("mirror", node=r"^CristalRetrovisorCentral_")
+# 이 차는 옆 거울 대신 카메라가 있다. 대시보드 양 끝 화면에 뒤쪽을 비춘다
+car.recast("mirror", node=r"^PantallasRetrovisores", faces=lambda c: abs(np.abs(c) @ [0.5559, -0.001, 0.8312] - 0.7990) < 0.001)
 car.recast("driver", node=r"^Plane\.040_")  # 핸들 뒤 화면. 쇼룸이 속도를 그린다
 print("  경계", *(v.round(3) for v in car.bounds()))
 

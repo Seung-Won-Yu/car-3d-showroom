@@ -24,12 +24,15 @@ car.patch("set2", "color").update({"paint": [116, 125, 124], "near": 0.1, "even"
 
 car.recast("rim", old="set6", where=lambda lo, hi: np.minimum(np.abs(lo), np.abs(hi))[:, 0] > 0.83)
 car.wheels("set6", mat="^(set6|rim)$")
+# 옆 거울의 유리판
+car.recast("mirror_side", old="set3", where=lambda lo, hi: (np.minimum(abs(lo), abs(hi)) > [0.82, 0.865, 0.51]).all(1) & (np.maximum(abs(lo), abs(hi)) < [1.04, 0.94, 0.60]).all(1))
 for side, left in (("l", 1), ("r", -1)):
     door = f"door_{side}"
     here = lambda lo, hi: middle(lo, hi)[:, 0] * left > 0.55
     car.move(door, mat="set1", where=lambda lo, hi: here(lo, hi) & (lo > [-9, 0.28, -0.60]).all(1) & (hi < [9, 1.27, 0.86]).all(1) & ((hi - lo)[:, 2] > 1.2))
     car.move(door, mat="set5", where=lambda lo, hi: here(lo, hi) & (lo[:, 2] > -0.6))
     car.move(door, mat="set3", where=lambda lo, hi: here(lo, hi) & (lo > [-9, 0.85, 0.48]).all(1) & (hi < [9, 0.96, 0.78]).all(1))
+    car.move(door, mat="mirror_side", where=here)
     car.pivots[door] = (left * 0.86, 0.5, 0.80)
 print("  경계", *(v.round(3) for v in car.bounds()))
 
@@ -53,6 +56,8 @@ car.look("pixel_white", "lamp_white", color=[0.75, 0.77, 0.80], glow=[0.12, 0.12
 car.look("set5", "glass", alpha=0.42)
 car.look("rim", "wheel", metal=1, rough=1, error=0.06, maps={"color": 1024, "normal": 1024, "rough": 512})
 car.look("set6", "wheel", metal=1, rough=1, error=0.35, maps={"color": 1024, "normal": 1024, "rough": 512})
+
+car.look("mirror_side", "mirror", color=[0.8, 0.8, 0.82], rough=0.03, metal=1)
 
 n74_cabin.build(car)
 car.bake(out, seats=[(0.37, 1.04, -0.15), (-0.37, 1.04, -0.15), (0, 1.0, 0.1)], clear="set5")

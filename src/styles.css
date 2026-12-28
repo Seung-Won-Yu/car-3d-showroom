@@ -127,14 +127,24 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
   background: radial-gradient(230px 72% at 0 0, var(--cloud) 42%, transparent), radial-gradient(min(400px, 74vw) 100% at 100% 0, var(--cloud) 46%, transparent);
   opacity: 0.86;
 }
-/* 달릴 때는 알림이 길어져서 더 넓게 깐다 */
-#app[data-mode="drive"][data-view="interior"] .top::before { inset-block-end: -40px; background: radial-gradient(560px 100% at 0 0, var(--shade) 58%, transparent), radial-gradient(420px 100% at 100% 0, var(--shade) 30%, transparent); }
+/* 실내에서는 앞유리 위쪽을 햇빛 가리개처럼 고르게 어둡게 한다. 한쪽만 짙으면 하늘에 얼룩이 진 것처럼 보인다 */
+#app[data-view="interior"] .top::before {
+  inset-block-end: -72px;
+  background: linear-gradient(color-mix(in srgb, var(--shade) 72%, transparent), color-mix(in srgb, var(--shade) 50%, transparent) 40%, transparent);
+  opacity: 1;
+}
+/* 달릴 때는 왼쪽에 알림이 세 줄까지 온다 */
+#app[data-mode="drive"][data-view="interior"] .top::before {
+  inset-block-end: -90px;
+  background: radial-gradient(620px 100% at 0 0, color-mix(in srgb, var(--shade) 46%, transparent) 40%, transparent), linear-gradient(color-mix(in srgb, var(--shade) 66%, transparent), color-mix(in srgb, var(--shade) 46%, transparent) 55%, transparent);
+}
 /* 바깥에서 볼 때는 풍경이 주인공이라 안개를 옅게 깔고, 글자 둘레에만 같은 색을 번지게 한다 */
 #app[data-mode="drive"][data-view="exterior"] .top::before {
   inset-block-end: -20px;
   background: radial-gradient(min(500px, 90vw) 108% at 0 0, var(--cloud) 50%, transparent), radial-gradient(340px 90% at 100% 0, var(--cloud) 24%, transparent);
   opacity: 0.6;
 }
+#app[data-view="interior"] .top :is(h1, .tab, .clock, .speed, .note, .gate),
 #app[data-mode="drive"][data-view="exterior"] .top :is(h1, .tab, .clock, .speed, .note, .gate) { text-shadow: 0 0 2px var(--cloud), 0 0 4px var(--cloud), 0 0 7px var(--cloud), 0 0 14px var(--cloud); }
 #app[data-mode="drive"][data-view="exterior"] .map .under { stroke: var(--cloud); stroke-width: 7px; opacity: 0.6; }
 #app[data-deep="true"] .top::before { opacity: 1; }
