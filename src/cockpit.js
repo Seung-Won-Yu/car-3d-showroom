@@ -7,6 +7,7 @@ import { Meter } from "./meter.js";
 import { clamp, wrap } from "./motion.js";
 import { aside } from "./route.js";
 import { Sound } from "./sound.js";
+import { voiceOf } from "./stock.js";
 
 const KEYS = {
   ArrowUp: "gas", KeyW: "gas",
@@ -115,7 +116,7 @@ export class Cockpit {
 
   greet() {
     const keys = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    this.say(`${this.spec.drive.feel} ${keys ? "방향키로 달리고, 스페이스로 뒤를 미끄러뜨려요." : "왼손으로 방향을 잡고 오른손으로 달려요."}`, 0);
+    this.say(`${this.spec.drive.feel} ${keys ? "방향키로 달리고, 스페이스로 뒤를 미끄러뜨려요." : "왼손으로 방향을 잡고 오른손으로 달려요."} 핸들을 놓으면 길을 따라가요.`, 0);
   }
 
   // ---- 알림. hold초가 지나면 지운다(0이면 다음 알림까지 둔다). 아직 길 밖이면 길 안내로 돌아간다.
@@ -133,11 +134,16 @@ export class Cockpit {
       this.show();
     } else if (type === "hit") {
       navigator.vibrate?.(18);
-      sound.cone(drive.speed);
+      sound.hit(drive.speed);
       if (!drive.done) this.say(`고깔 ${drive.hits}개, ${drive.hits * CONE}초를 더해요.`);
     } else if (type === "bump") {
-      navigator.vibrate?.(40);
-      sound.cone(9);
+      navigator.vibrate?.(clamp(detail * 9, 12, 60));
+      sound.hit(detail * 3, 104);
+    } else if (type === "nudge") {
+      navigator.vibrate?.(14);
+      sound.hit(drive.speed, voiceOf(detail));
+    } else if (type === "thud") {
+      sound.hit(detail * 4, 64);
     } else if (type === "off") {
       if (!drive.done) this.say(ASTRAY, 0);
     } else if (type === "on") {

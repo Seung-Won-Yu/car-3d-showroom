@@ -1,10 +1,10 @@
 // 다시 보기: 기록이 지나간 길을 차가 그대로 다시 달린다. 속도, 핸들, 차체 기울기, 브레이크등은 자리와 방향에서 되살린다.
 import { Vector3 } from "three";
 import { Drive } from "./drive.js";
-import { along, lasts, ranOf } from "./lap.js";
+import { TICKS, along, lasts, ranOf } from "./lap.js";
 import { clamp, ease, mix } from "./motion.js";
 import { frame, plan } from "./shots.js";
-import { LOCK } from "./weight.js";
+import { LOCK, ride } from "./weight.js";
 
 const SLOW = 0.25; // 느리게 볼 때의 빠르기
 const VOICE = 340; // 소리의 빠르기(m/s)
@@ -91,7 +91,7 @@ export class Replay extends Drive {
   seek(time) {
     this.time = clamp(time, 0, this.end);
     this.jumped = true;
-    this.course.resetCones();
+    this.course.tidy();
     this.course.lift(0);
     this.course.lift(1);
     this.stage.wake();
@@ -146,7 +146,15 @@ export class Replay extends Drive {
     this.input.gas = clamp(need / (feel.pull * Math.max(0.15, 1 - (Math.max(0, ahead) / feel.top) ** 1.6) + feel.ease), 0, 1);
     this.input.brake = Number(this.push.along < -1.4 - feel.ease);
     this.revving = this.engine.step(dt, { ahead, gas: this.input.gas });
-    if (dt) course.strike({ ...body, size: car.spec.size });
+    if (this.jumped) Object.assign(body, { heave: 0, pitch: 0, lean: 0, heaving: 0, pitching: 0, leaning: 0, under: [0, 0, 0, 0] });
+    // 차체와 길가의 물건은 달릴 때와 같은 간격으로 움직인다
+    const count = Math.ceil(dt * TICKS - 1e-6);
+    const force = { along: this.push.along, aside: this.push.across, lift: ahead * ahead * this.on.crest, floor: this.feet() };
+    for (let k = 1; k <= count; k += 1) {
+      const ago = (dt * (count - k)) / count;
+      ride(body, feel, car.axles, force, dt / count);
+      course.strike({ ...body, x: at.x - at.vx * ago, z: at.z - at.vz * ago, size: car.spec.size }, dt / count);
+    }
     const past = course.beyond(this.gate, this.on.along);
     if (this.jumped) this.gate = (course.gates.findLastIndex(({ along: gate }) => gate <= this.on.along + 0.01) + 1) % course.gates.length;
     else if (past > 0 && past < 30) {

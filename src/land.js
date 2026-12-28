@@ -20,6 +20,7 @@ import { Course } from "./course.js";
 import { HASH, STILL_VERTEX } from "./glsl.js";
 import { clamp, ease, mix, paced, smooth, wrap } from "./motion.js";
 import { aside, routeOf } from "./route.js";
+import { WHEELS } from "./weight.js";
 
 const ACROSS = 9.6; // 그림자 그림이 덮는 너비의 절반(m)
 export const vec = (...values) => `vec3(${values.map((v) => v.toFixed(4)).join(", ")})`;
@@ -258,7 +259,7 @@ export class Land extends Course {
     Object.assign(this.look, { time: { value: 0 }, still: { value: 1 }, ride: { value: new Vector3() }, size: { value: new Vector3(2, 1.3, 4.5) }, grain: { value: null }, shadow: { value: null }, leaves: { value: null }, pivot: { value: new Vector3() }, axle: { value: new Vector3(0, 0, 1) } });
     this.scenery = new Group();
     this.root.add(this.scenery);
-    this.makeCones();
+    this.makeStock();
     this.makeMarks();
   }
 
@@ -475,14 +476,20 @@ export class Land extends Course {
     return { ...look, dist: dist * t, fov: Math.min(wide, widest), pol: Math.min(pol, Math.acos(clamp(low, -1, 0.9))) };
   };
 
-  // 벽은 넘어갈 수 없다. 닿았으면 밀어낼 방향과 깊이
-  bump({ heading }, size, on) {
-    const turn = wrap(heading - on.heading);
-    const reach = (size[0] / 2) * Math.abs(Math.cos(turn)) + (size[2] / 2) * Math.abs(Math.sin(turn));
-    const side = Math.sign(on.across) || 1;
-    const depth = Math.abs(on.across) + reach - this.wall(on, side);
-    if (depth <= 0) return null;
-    return { x: -side * Math.cos(on.heading), z: side * Math.sin(on.heading), depth, along: on.heading };
+  // 벽에 묻힌 차의 모서리들. x, z는 밀어낼 방향, depth는 묻힌 깊이, at은 차 가운데에서 잰 그 모서리의 자리
+  bump({ x, z, heading }, size, on) {
+    const near = Math.min(this.wall(on, 1), this.wall(on, -1)) - Math.abs(on.across);
+    if (near > Math.hypot(size[0], size[2]) / 2) return [];
+    const sin = Math.sin(heading), cos = Math.cos(heading);
+    return WHEELS.flatMap(([side, end]) => {
+      // 범퍼의 모서리는 둥글어서 조금 안쪽을 잰다
+      const [wide, long] = [(size[0] / 2) * side * 0.97, (size[2] / 2) * end * 0.95];
+      const at = [cos * wide + sin * long, cos * long - sin * wide];
+      const spot = this.route.find(x + at[0], z + at[1], on.index);
+      const wall = Math.sign(spot.across) || 1;
+      const depth = Math.abs(spot.across) - this.wall(spot, wall);
+      return depth > 0 ? [{ x: -wall * Math.cos(spot.heading), z: wall * Math.sin(spot.heading), depth, at, wall }] : [];
+    });
   }
 
   step(dt, state) {

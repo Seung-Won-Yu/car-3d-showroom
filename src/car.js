@@ -420,7 +420,7 @@ export class Car {
       this.sweep.paintAt.value = moving(this, "paint", end) ? this.now.paint : PAINTED;
       alive = true;
     }
-    return this.lean(calm ? 0 : push, 0, 0, dt) || alive;
+    return this.nod(calm ? 0 : push, dt) || alive;
   }
 
   stepDoors(dt, calm) {
@@ -434,19 +434,20 @@ export class Car {
     return true;
   }
 
-  // 앞뒤(along), 좌우(across), 위아래(lift)로 받는 힘만큼 차체가 기울고 눌린다. 무른 차일수록 크게, 천천히, 오래 출렁인다.
-  lean(along, across, lift, dt, softness = 1) {
-    const pitch = clamp(-along * 0.0021 * softness, -0.042, 0.042);
-    const roll = clamp(across * 0.0042 * softness, -0.062, 0.062);
-    const heave = clamp(-lift * 0.011 * softness, -0.04, 0.04);
-    if (!moving(this, "pitch", pitch) && !moving(this, "lean", roll) && !moving(this, "heave", heave)) return false;
-    const [slow, still] = [softness ** -0.5, softness ** -0.3];
-    sway(this, "pitch", pitch, 10 * slow, 0.34 * still, dt);
-    sway(this, "lean", roll, 9 * slow, 0.42 * still, dt);
-    sway(this, "heave", heave, 11 * slow, 0.34 * still, dt);
-    this.chassis.rotation.set(this.now.pitch, 0, this.now.lean);
-    this.chassis.position.y = this.now.heave - Math.abs(this.now.lean) * 0.25;
+  // 전시장에서 멈춰 설 때와 문이 닫힐 때 앞뒤로 살짝 끄덕인다.
+  nod(along, dt) {
+    const pitch = clamp(-along * 0.0021, -0.042, 0.042);
+    if (!moving(this, "pitch", pitch)) return false;
+    sway(this, "pitch", pitch, 10, 0.34, dt);
+    this.chassis.rotation.x = this.now.pitch;
     return true;
+  }
+
+  // 달릴 때는 스프링 위에서 움직인 만큼(weight.js) 그대로 옮긴다. middle은 무게 중심의 자리
+  sit({ heave, pitch, lean }, middle) {
+    Object.assign(this.now, { heave, pitch, lean });
+    this.chassis.rotation.set(pitch, 0, lean);
+    this.chassis.position.y = heave + pitch * middle - Math.abs(lean) * 0.25;
   }
 
   // 기운 차체에 떨림을 얹는다.

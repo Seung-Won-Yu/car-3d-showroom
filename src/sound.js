@@ -322,18 +322,18 @@ export class Sound {
     make(this.context, this.context.currentTime);
   }
 
-  // 고깔: 속이 빈 플라스틱을 툭 치는 소리
-  cone(speed) {
+  // 고깔이나 상자, 벽에 툭 부딪히는 소리. speed는 부딪힌 빠르기, tone은 물건이 울리는 높이
+  hit(speed, tone = 196) {
     this.strike((context, at) => {
       const loud = 0.35 + clamp(speed / 25, 0, 1) * 0.5;
       const puff = this.node("BufferSource", { buffer: this.noise });
-      const shape = this.node("BiquadFilter", { type: "bandpass", frequency: 620, Q: 1.4 });
+      const shape = this.node("BiquadFilter", { type: "bandpass", frequency: 420 + tone, Q: 1.4 });
       const level = this.node("Gain", { gain: 0 });
       level.gain.setValueAtTime(loud, at);
       level.gain.exponentialRampToValueAtTime(0.001, at + 0.13);
       puff.connect(shape).connect(level).connect(this.bus);
       puff.start(at, Math.random(), 0.16);
-      this.note(196, at, 0.12, loud * 0.5, 120);
+      this.note(tone, at, 0.12, loud * 0.5, tone * 0.6);
     });
   }
 

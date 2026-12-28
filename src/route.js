@@ -8,8 +8,8 @@ export const aside = ({ x, z, heading }, across) => [x + Math.cos(heading) * acr
 
 class Route {
   // half: 길 너비의 절반(m), count: 게이트 수
-  constructor(line, length, { half = 3.6, count = 8 } = {}) {
-    Object.assign(this, { line, length, half });
+  constructor(line, length, { name, half = 3.6, count = 8 }) {
+    Object.assign(this, { name, line, length, half });
     this.gates = Array.from({ length: count }, (_, i) => this.at((length * i) / count));
   }
 
@@ -120,10 +120,10 @@ function weave(points, shape) {
 }
 
 const makers = {
-  pass: () => weave(PASS),
-  dust: () => weave(DUST, { half: 3.8 }),
-  city: () => weave(CITY, { half: 5 }),
-  coast: () => weave(COAST, { half: 3 }),
+  pass: () => weave(PASS, { name: "pass" }),
+  dust: () => weave(DUST, { name: "dust", half: 3.8 }),
+  city: () => weave(CITY, { name: "city", half: 5 }),
+  coast: () => weave(COAST, { name: "coast", half: 3 }),
 };
 const made = {};
 export const routeOf = (name) => (made[name] ??= makers[name]());

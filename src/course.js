@@ -1,27 +1,9 @@
 // 코스: 게이트, 고깔, 타이어 자국과 그 규칙. 길과 풍경은 이어받은 쪽(land.js)이 그린다.
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  DynamicDrawUsage,
-  Group,
-  InstancedMesh,
-  LatheGeometry,
-  Mesh,
-  MeshBasicMaterial,
-  MeshStandardMaterial,
-  Object3D,
-  PlaneGeometry,
-  Quaternion,
-  ShaderMaterial,
-  Vector2,
-  Vector3,
-  Vector4,
-} from "three";
-import { clamp, ease, smooth } from "./motion.js";
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Mesh, MeshBasicMaterial, Vector4 } from "three";
+import { smooth } from "./motion.js";
 import { aside } from "./route.js";
-
-const CONE = { high: 0.52, wide: 0.17 };
+import { Shelf, stockOf } from "./stock.js";
+import { Tumble } from "./tumble.js";
 
 // 전조등이 바닥의 한 점을 얼마나 비추는지. car는 (x, z, sin 방향, cos 방향)
 const BEAM = `
@@ -31,7 +13,6 @@ const BEAM = `
     float side = dot(away, vec2(car.w, -car.z)) / (1.4 + max(front, 0.0) * 0.36);
     return smoothstep(0.5, 4.0, front) * exp(-side * side * 1.6) * exp(-front / 17.0);
   }`;
-
 
 // 길에 칠한 선. at은 (길 가운데에서 왼쪽으로 떨어진 거리, 출발선에서 온 거리, 굽은 정도)
 export const PAINT = `
@@ -62,6 +43,7 @@ export class Course {
     this.racing = false;
     this.low = 0; // 따라가는 카메라를 이만큼 낮춰(라디안) 지평선이 보이게 한다
     this.beat = 0;
+    this.shown = { x: 0, z: 0 }; // 물건을 마지막으로 놓을 때 차가 있던 자리
     // 길과 풍경의 셰이더가 같이 쓰는 값
     this.look = { level: { value: 0 }, dark: { value: 0 }, goal: { value: 0 }, beat: { value: 0 }, lap: { value: route.length }, race: { value: 0 }, car: { value: new Vector4(0, 0, 0, 1) } };
   }
@@ -81,50 +63,12 @@ export class Course {
     node.rotation.set(-Math.atan(slope * Math.cos(on.heading - heading)), heading, Math.atan(slope * Math.sin(on.heading - heading)));
   }
 
-  // 게이트 양쪽에 세운다.
-  makeCones() {
-    const { half } = this.route;
-    this.cones = this.gates.flatMap((gate) => [half + 0.15, -half - 0.15].map((side) => {
-      const [x, z] = aside(gate, side);
-      return { home: new Vector3(x, gate.y, z), slope: [Math.sin(gate.heading) * gate.slope, Math.cos(gate.heading) * gate.slope] };
-    }));
-
-    const { high, wide } = CONE;
-    const rows = [[wide, 0], [wide, 0.035], [0.115, 0.04], [0.085, 0.19], [0.085, 0.19], [0.058, 0.34], [0.058, 0.34], [0.024, high], [0, high]];
-    const shell = new LatheGeometry(rows.map(([r, y]) => new Vector2(r, y)), 18);
-    const orange = new Color(0xe2470b);
-    const white = new Color(0xf2f2ee);
-    const { position } = shell.attributes;
-    const color = new Float32Array(position.count * 3);
-    for (let i = 0; i < position.count; i += 1) (([4, 5].includes(i % rows.length)) ? white : orange).toArray(color, i * 3);
-    shell.setAttribute("color", new BufferAttribute(color, 3));
-    const plastic = new MeshStandardMaterial({ vertexColors: true, roughness: 0.55 });
-    plastic.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, { car: this.look.car, dark: this.look.dark });
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\nuniform vec4 car; varying float vBeam; ${BEAM}`)
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvBeam = beam((instanceMatrix * vec4(transformed, 1.0)).xz, car);");
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float dark; varying float vBeam;")
-        .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += diffuseColor.rgb * vBeam * dark * 1.6;");
-    };
-    this.shells = new InstancedMesh(shell, plastic, this.cones.length);
-
-    const patch = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    this.spots = new InstancedMesh(patch, new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      toneMapped: false,
-      vertexShader: "varying vec2 at; void main() { at = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }",
-      fragmentShader: "varying vec2 at; void main() { gl_FragColor = vec4(0.04, 0.05, 0.06, 0.55 * smoothstep(1.0, 0.1, length(at))); }",
-    }), this.cones.length);
-    this.spots.renderOrder = -1;
-    this.poser = new Object3D();
-    for (const mesh of [this.shells, this.spots]) {
-      mesh.frustumCulled = false;
-      this.root.add(mesh);
-    }
-    this.resetCones();
+  // 게이트 양쪽의 고깔과 길가의 물건을 놓는다.
+  makeStock() {
+    const { route } = this;
+    this.loose = new Tumble(stockOf(route), { floorAt: ({ x, z }, on) => route.find(x, z, on?.index), wallAt: (on, side) => this.wall(on, side) });
+    this.shelf = new Shelf(this.loose.bodies, this.look, BEAM);
+    this.root.add(...this.shelf.meshes);
   }
 
   // 미끄러진 자리에 남는 타이어 자국. 오래된 것부터 지워진다.
@@ -172,54 +116,18 @@ export class Course {
     this.marks.last = [null, null];
   }
 
-  // ---- 고깔
+  // ---- 고깔과 길가의 물건
 
-  resetCones() {
-    for (const cone of this.cones) Object.assign(cone, { at: cone.home.clone(), floor: cone.home.y, turn: new Quaternion(), hit: false, flying: false });
-    this.poseCones();
+  // 모두 제자리에 다시 세운다.
+  tidy() {
+    this.loose.reset();
   }
 
-  poseCones() {
-    const { poser } = this;
-    const grown = this.race;
-    this.shells.visible = this.spots.visible = grown > 0;
-    this.cones.forEach((cone, i) => {
-      poser.position.copy(cone.at);
-      poser.quaternion.copy(cone.turn);
-      poser.scale.setScalar(Math.max(0.001, grown));
-      poser.updateMatrix();
-      this.shells.setMatrixAt(i, poser.matrix);
-      const height = clamp(1 - (cone.at.y - cone.floor) / 1.4, 0, 1);
-      poser.position.y = cone.floor + 0.0025;
-      poser.quaternion.identity();
-      poser.scale.setScalar(Math.max(0.001, grown * height * 0.62));
-      poser.updateMatrix();
-      this.spots.setMatrixAt(i, poser.matrix);
-    });
-    this.shells.instanceMatrix.needsUpdate = this.spots.instanceMatrix.needsUpdate = true;
-  }
-
-  // 차에 닿은 고깔을 날려 보내고 몇 개를 쳤는지 돌려준다.
-  strike({ x, z, heading, vx, vz, size }) {
-    const speed = Math.hypot(vx, vz);
-    if (speed < 0.4) return 0;
-    const sin = Math.sin(heading), cos = Math.cos(heading);
-    let count = 0;
-    for (const cone of this.cones) {
-      if (cone.hit) continue;
-      const dx = cone.at.x - x, dz = cone.at.z - z;
-      const side = dx * cos - dz * sin;
-      const front = dx * sin + dz * cos;
-      if (Math.abs(side) > size[0] / 2 + CONE.wide || Math.abs(front) > size[2] / 2 + CONE.wide) continue;
-      const out = Math.sign(side || 1) * (0.6 + speed * 0.12);
-      cone.hit = cone.flying = true;
-      cone.vel = new Vector3(vx * 1.12 + cos * out, 1.2 + Math.min(speed, 18) * 0.13, vz * 1.12 - sin * out);
-      cone.axis = new Vector3(vz, 0, -vx).normalize();
-      cone.rate = 3 + speed * 0.55;
-      cone.angle = 0;
-      count += 1;
-    }
-    return count;
+  // 물건들을 dt초 움직인다. 차에 새로 닿은 고깔의 수(cones)와 가장 무거운 물건의 종류(kind), 차가 밀린 정도(recoil)를 돌려준다.
+  strike(car, dt) {
+    const { struck, recoil } = this.loose.step(dt, car);
+    const heavy = struck.reduce((most, body) => (body.shape.heft > (most?.shape.heft ?? 0) ? body : most), null);
+    return { cones: struck.filter(({ gate }) => gate).length, kind: heavy?.kind, recoil };
   }
 
   // 달리기를 그만두고 길을 비운다.
@@ -227,7 +135,7 @@ export class Course {
     this.racing = false;
     this.race = 0;
     this.resetMarks();
-    this.resetCones();
+    this.tidy();
   }
 
   // ---- 매 프레임. 아직 움직이는 것이 있으면 true
@@ -241,28 +149,14 @@ export class Course {
       this.race = calm ? 1 : Math.min(1, this.race + dt / 0.6);
       alive = true;
     }
-    for (const cone of this.cones) {
-      if (!cone.flying) continue;
-      alive = true;
-      cone.vel.y -= 9.8 * dt;
-      cone.at.addScaledVector(cone.vel, dt);
-      cone.floor = cone.home.y + (cone.at.x - cone.home.x) * cone.slope[0] + (cone.at.z - cone.home.z) * cone.slope[1];
-      cone.angle += cone.rate * dt;
-      if (cone.at.y <= cone.floor + 0.1 && cone.vel.y < 0) {
-        cone.at.y = cone.floor + 0.1;
-        cone.vel.y *= -0.34;
-        const grip = ease(7, dt * 4);
-        cone.vel.x -= cone.vel.x * grip;
-        cone.vel.z -= cone.vel.z * grip;
-        // 옆으로 누운 자세 가운데 가장 가까운 쪽으로 멈춘다
-        const rest = Math.round((cone.angle - 1.35) / Math.PI) * Math.PI + 1.35;
-        cone.rate *= 0.6;
-        cone.angle += (rest - cone.angle) * ease(16, dt);
-        if (cone.vel.lengthSq() < 0.06 && Math.abs(rest - cone.angle) < 0.02) cone.flying = false;
-      }
-      cone.turn.setFromAxisAngle(cone.axis, cone.angle);
+    const { loose } = this;
+    alive ||= loose.alive;
+    // 멀리 있는 것은 그리지 않으므로 차가 옮겨 가도 다시 놓는다
+    if (alive || loose.moved || Math.hypot(x - this.shown.x, z - this.shown.z) > 8) {
+      this.shelf.show(this.race, x, z);
+      this.shown = { x, z };
+      loose.moved = false;
     }
-    if (alive) this.poseCones();
 
     this.beat *= Math.exp(-7 * dt);
     if (this.beat > 0.004) alive = true;
