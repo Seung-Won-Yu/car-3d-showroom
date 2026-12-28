@@ -426,7 +426,7 @@ let leaving = 0; // 시승에서 나가는 전환의 번호
 
 function leaveDrive() {
   if (changing()) return;
-  cut(() => {
+  const left = cut(() => {
     view = cockpit.drive.cockpit ? "interior" : "exterior";
     cockpit.stop();
     invite = null;
@@ -439,6 +439,19 @@ function leaveDrive() {
     preload();
   });
   leaving = turn;
+  return left;
+}
+
+// 같은 길을 쓰는 다른 차. 번갈아 몰면 차마다 다른 느낌이 가장 잘 드러난다
+const twin = () => cars.find((car) => car !== spec && car.road === spec.road);
+
+async function swapCar() {
+  const other = twin();
+  if (changing()) return;
+  await leaveDrive();
+  if (mode() !== "show") return;
+  await pickCar(other.id);
+  if (spec === other) startDrive();
 }
 
 // 한 바퀴를 마치면 선 차를 앞에서 보여 주고 순위를 연다.
@@ -450,6 +463,8 @@ function showResult({ lap, before }) {
     cockpit.drive.shown = true;
     board.open(spec, cockpit.rivalOf(spec)?.key, before);
     $("#race").textContent = "한 바퀴 더";
+    $("#swap").hidden = !twin();
+    $("#swap").textContent = `${twin()?.short}로 달려 보기`;
     enter("result");
     stage.rig.setView(PODIUM, { snap: true });
     stage.wake();
@@ -674,6 +689,7 @@ function start() {
   $("#replay-film").addEventListener("click", openFilm);
   $("#film-close").addEventListener("click", closeFilm);
   $("#photo-dark").addEventListener("click", () => setDark(!stage.dark));
+  $("#swap").addEventListener("click", swapCar);
   $("#race").addEventListener("click", () => (mode() === "result" ? driveAgain() : startDrive()));
   doorButton.addEventListener("click", () => ready() && setDoors(!stage.car.open));
   $("#drive").addEventListener("click", startDrive);

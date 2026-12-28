@@ -373,6 +373,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .hint { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 32px; font-size: 0.8125rem; color: var(--muted); }
 .hint .tab { font-size: 0.8125rem; min-height: 32px; text-decoration: underline; text-underline-offset: 4px; }
 .hint .tab::after { content: none; }
+#forget:not([hidden]) + #swap { display: none; }
 .actions { display: flex; align-items: center; gap: var(--gap); min-height: 52px; }
 .sender label { display: block; margin-top: 10px; font-size: 0.9375rem; color: var(--muted); }
 .sender input { width: 100%; max-width: 320px; height: 48px; margin-bottom: 14px; padding: 0; border: 0; border-bottom: 1.5px solid var(--ink); border-radius: 0; background: none; color: var(--ink); font: inherit; font-size: 1.25rem; font-weight: 600; outline: none; }
