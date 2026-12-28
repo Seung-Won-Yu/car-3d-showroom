@@ -71,7 +71,7 @@ function pace({ cockpit, stage }) {
     }
     return lap && !lap.hits && !lap.missed ? lap : run(push - 0.03, pace);
   };
-  const laps = [["빠른 연습 차", 0.94, 1], ["보통 연습 차", 0.76, 0.9], ["느린 연습 차", 0.6, 0.72]].map(([name, ...how]) => {
+  const laps = [["빠른 연습 차", 0.86, 0.98], ["보통 연습 차", 0.7, 0.86], ["느린 연습 차", 0.56, 0.69]].map(([name, ...how]) => {
     const lap = run(...how);
     return [name, pack({ ...lap, id: 0, name: "" }, course.route), lap.time];
   });
