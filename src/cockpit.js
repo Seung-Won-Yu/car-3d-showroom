@@ -58,6 +58,7 @@ export class Cockpit {
     this.on = true;
     this.spec = this.stage.car.spec;
     this.drive.start({ cockpit });
+    this.release(); // 지난번에 마친 차가 스스로 서려고 밟던 브레이크가 남아 있을 수 있다
     this.meet();
     this.drawMap();
     this.sound.start(this.spec.engine.voice);
