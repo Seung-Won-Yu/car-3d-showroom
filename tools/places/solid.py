@@ -172,8 +172,9 @@ class Solid:
             level[i] = total / rays
         return level
 
-    def store(self, land, lit=None):
-        """things.glb로 적는다: _PAINT 색, _LIT 햇빛과 트인 정도와 재질 번호. lit(점, 결)을 주면 해 대신 그 빛을 적는다"""
+    def store(self, land, lit=None, bright=0.0):
+        """things.glb로 적는다: _PAINT 색, _LIT 햇빛과 트인 정도와 재질 번호. lit(점, 결)을 주면 해 대신 그 빛을 적는다.
+        bright는 아무리 막힌 곳에도 드는 빛. 둘레의 밝은 땅과 물에서 되비치는 몫이다"""
         p, n = self.points, self.normals
         q = p + n * 0.05
         if lit:
@@ -185,5 +186,6 @@ class Solid:
         shade = self.open(p, n)
         # 땅에 가까운 곳은 땅이 빛을 막는다
         shade *= 1 - 0.45 * np.exp(-np.maximum(0, p[:, 1] - land.level(p[:, 0], p[:, 2])) / 0.7) * (n[:, 1] < 0.6)
+        shade = bright + (1 - bright) * shade
         save("things", p, self.faces, n, {"_PAINT": np.clip(self.paints, 0, 1), "_LIT": np.stack([sun, shade, self.kinds], 1)})
         print("물건", len(p), "점", len(self.faces), "면")

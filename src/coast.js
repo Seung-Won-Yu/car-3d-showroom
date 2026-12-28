@@ -174,8 +174,8 @@ const THING = thingOf(AIR, `
       shine = 0.30;
     } else if (abs(kind - 5.0) < 0.5) {
       // 콘크리트: 흘러내린 물 자국, 물에 잠기는 곳은 이끼가 껴서 검다
-      color *= 0.60 + fine.g * 0.46 + wide.g * 0.34;
-      color *= 1.0 - streak * 0.42;
+      color *= 0.72 + fine.g * 0.24 + wide.g * 0.30;
+      color *= 1.0 - streak * 0.30;
       float tide = world.y - ${SEA.toFixed(1)} + (wide.r - 0.5) * 0.5;
       color = mix(color, vec3(0.045, 0.062, 0.035) * (0.5 + fine.g), smoothstep(0.95, 0.45, tide));
     } else if (abs(kind - 7.0) < 0.5) {
@@ -206,7 +206,7 @@ const THING = thingOf(AIR, `
     } else {
       // 칠한 쇠와 배
       color *= 0.86 + fine.g * 0.18;
-      color = mix(color, vec3(0.20, 0.085, 0.035), smoothstep(0.70, 0.82, fine.b * 0.5 + wide.g * 0.5) * 0.6 * close);
+      color = mix(color, vec3(0.20, 0.085, 0.035), smoothstep(0.70, 0.82, fine.b * 0.5 + wide.g * 0.5) * mix(0.6, 0.16, floating) * close);
       shine = 0.16;
     }
   }`);
@@ -276,25 +276,29 @@ const SKY = `
     // 구름: 아래가 납작하고 위가 부푼 덩이. 해 쪽 가장자리가 밝다
     for (int k = 0; k < 2; k++) {
       float f = float(k), base = 0.050 + f * 0.105, high_ = 0.13 + f * 0.13;
-      vec2 at = vec2(turn * (4.0 - f) + time * (0.00012 + f * 0.0001) + f * 0.37, up * (1.15 - f * 0.25));
-      float body = textureLod(grain, at, 0.0).b * 0.62 + textureLod(grain, at * vec2(4.0, 3.3), 0.0).g * 0.27 + textureLod(grain, at * vec2(15.0, 12.0), 0.0).g * 0.11;
-      float lit_ = textureLod(grain, at + vec2(sign(dot(way.xz, vec2(SUN.z, -SUN.x))) * -0.006, 0.026), 0.0).b * 0.62 + textureLod(grain, (at + vec2(0.0, 0.012)) * vec2(4.0, 3.3), 0.0).g * 0.27 + 0.055;
+      vec2 at = vec2(turn * (3.0 - f) + time * (0.00012 + f * 0.0001) + f * 0.37, up * (1.15 - f * 0.25));
+      float body = textureLod(grain, at, 0.0).b * 0.70 + textureLod(grain, at * vec2(4.0, 3.3), 0.0).g * 0.22 + textureLod(grain, at * vec2(15.0, 12.0), 0.0).g * 0.08;
+      float lit_ = textureLod(grain, at + vec2(sign(dot(way.xz, vec2(SUN.z, -SUN.x))) * -0.006, 0.026), 0.0).b * 0.70 + textureLod(grain, (at + vec2(0.0, 0.012)) * vec2(4.0, 3.3), 0.0).g * 0.22 + 0.040;
       float rise = (up - base) / high_;
-      float there = smoothstep(0.51, 0.60, body - rise * rise * 0.24) * smoothstep(-0.10, 0.12, rise + (body - 0.5) * 0.4);
+      float there = smoothstep(0.545, 0.645, body - rise * rise * 0.24) * smoothstep(-0.10, 0.12, rise + (body - 0.5) * 0.4);
       vec3 cloud = mix(vec3(0.60, 0.69, 0.78), vec3(1.14, 1.10, 1.02), clamp(0.40 + (body - lit_) * 5.5 + rise * 0.45, 0.0, 1.0));
       cloud = mix(cloud, vec3(0.0135, 0.0175, 0.0290) + vec3(0.030, 0.037, 0.055) * pow(sun, 8.0), dark);
       color = mix(color, mix(cloud, haze, 0.42 - f * 0.16), there * (0.92 - f * 0.25));
     }
-    // 만든 땅 너머: 바다 쪽은 수평선과 섬, 뒤쪽은 겹친 산
+    // 만든 땅 너머: 바다 쪽은 수평선과 섬, 뒤쪽은 겹친 산. 물가로 갈수록 안개에 묻힌다
     float sea = smoothstep(0.28, 0.05, way.x), lift = (cameraPosition.y - ${SEA.toFixed(1)}) * 0.0006;
-    for (int k = 0; k < 3; k++) {
+    float over = up + lift, sunward = sign(dot(way.xz, vec2(SUN.z, -SUN.x)));
+    if (over < 0.17) for (int k = 0; k < 3; k++) {
       float f = float(k), along = turn * (3.0 + f) + f * 0.31 + 0.13;
       float big = textureLod(grain, vec2(along, 0.17 + f * 0.23), 0.0).b, small = textureLod(grain, vec2(along * 5.0, 0.6 + f * 0.1), 0.0).g;
-      float isle = max(0.0, big - 0.56) * (0.15 - f * 0.02) + step(0.56, big) * (small - 0.3) * 0.006 - lift;
-      float ridge = 0.030 + big * 0.10 + small * 0.016 - f * 0.018 - lift;
-      float crest = mix(ridge, isle, sea);
-      vec3 hill = mix(vec3(0.10, 0.19, 0.20), vec3(0.0030, 0.0050, 0.0090), dark);
-      color = mix(color, mix(hill, haze, 0.74 - f * 0.17), smoothstep(crest + soft, crest - soft, up) * step(0.0004, crest));
+      float isle = smoothstep(0.50, 0.92, big) * (0.066 - f * 0.012) * (0.86 + small * 0.28);
+      float crest = mix(0.030 + big * 0.10 + small * 0.016 - f * 0.018, isle, sea);
+      // 산줄기: 해 쪽 비탈은 밝고 골짜기는 어둡다
+      vec2 at = vec2(along * 5.0 + over * 3.0, over * 13.0 + f * 0.37);
+      float fold = textureLod(grain, at, 0.0).g - textureLod(grain, at + vec2(sunward * 0.030, 0.045), 0.0).g;
+      vec3 hill = mix(mix(vec3(0.030, 0.095, 0.150), vec3(0.120, 0.215, 0.215), clamp(0.42 + fold * 2.6, 0.0, 1.0)), vec3(0.0030, 0.0050, 0.0090), dark);
+      float deep = 0.66 - f * 0.17 + (1.0 - min(1.0, over / max(crest, 0.001))) * 0.16;
+      color = mix(color, mix(hill, haze, deep), smoothstep(crest + soft, crest - soft, over) * smoothstep(0.0, 0.0016, crest));
     }
     // 먼바다에서 불을 밝힌 배들
     if (dark > 0.01 && abs(up) < 0.03) {

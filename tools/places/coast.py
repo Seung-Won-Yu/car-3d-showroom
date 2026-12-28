@@ -250,11 +250,18 @@ def house(site, seed):
                     p = [[along, y - tall, z], [along + wide, y - tall, z], [along + wide, y, z], [along, y, z]]
                     things.quad(*(p if s > 0 else [p[1], p[0], p[3], p[2]]), paint, 0, 9)
                 along += wide + r.uniform(0.1, 0.4)
-        if floors == 2:  # 바깥 계단
-            for k in range(9):
-                things.box([w / 2 + 0.5, 0.05 + k * 0.31, d / 2 - 0.5 - k * 0.42], [0.95, 0.16, 0.44], CEMENT, 5, cut=9)
-            things.box([w / 2 + 0.5, 2.78, -d / 2 + 0.7], [1.0, 0.14, 1.5], CEMENT, 5, cut=9)
-            things.tube([[w / 2 + 0.95, 0.95, d / 2 - 0.4], [w / 2 + 0.95, 3.75, -d / 2 + 1.2], [w / 2 + 0.95, 3.75, -d / 2 + 0.1]], 0.03, FRAME, 6, 5, False)
+        if floors == 2:  # 벽에 붙여 쌓은 바깥 계단
+            a, front = w / 2 + 0.5, d / 2 - 0.4
+            count = 10
+            rise, tread = 2.85 / count, (d - 2.2) / count
+            for k in range(count):
+                things.box([a, -0.6, front - (k + 0.5) * tread], [1.0, 0.6 + (k + 1) * rise, tread + 0.004], CEMENT, 5, skip="uf" if k == 0 else "u", cut=3)
+            back = front - count * tread
+            things.box([a, -0.6, (back - d / 2) / 2], [1.0, 3.45, back + d / 2], CEMENT, 5, skip="u", cut=3)
+            rail = [[w / 2 + 0.94, rise + 0.9, front - 0.1], [w / 2 + 0.94, 3.75, back], [w / 2 + 0.94, 3.75, -d / 2 + 0.06], [w / 2 + 0.1, 3.75, -d / 2 + 0.06]]
+            things.tube(rail, 0.03, FRAME, 6, 5, False)
+            for x_, top, low, z_ in ((rail[0][0], rail[0][1], rise, front - 0.1), (rail[0][0], (rail[0][1] + 3.75) / 2, 2.85 * 0.5, (front + back) / 2), (rail[0][0], 3.75, 2.85, back), (rail[0][0], 3.75, 2.85, -d / 2 + 0.06)):
+                things.tube([[x_, low, z_], [x_, top, z_]], 0.026, FRAME, 6, 5, False)
 
 
 for i, site in enumerate(sites):
@@ -372,50 +379,116 @@ for k in range(POLES):
         line([x, y, z], [site.x, site.floor + site.high * 2.8, site.z], 0.35, 4)
 
 # ---- 방파제와 등대
+TOP = 0.7  # 방파제 바닥의 높이
+
+
+def lighthouse(x, z, turn, paint):
+    """방파제 끝의 등대. turn은 문이 보는 쪽. 등불의 자리를 돌려준다"""
+    paint = np.array(paint)
+    pale = (0.80, 0.80, 0.77)
+    things.place(x, TOP, z, turn)
+    things.lathe([0, 0, 0], [[2.35, 0], [2.35, 0.22], [2.35, 0.22], [2.0, 0.22], [2.0, 0.22], [2.0, 0.44], [2.0, 0.44], [1.2, 0.44]], CEMENT, 5, 28)
+    foot, high = 0.44, 8.8
+    wide = lambda y: 1.44 - 0.48 * (y / high) ** 0.8  # 위로 갈수록 가늘어지는 몸통
+    things.lathe([0, foot, 0], [[wide(y), y] for y in np.linspace(0, high, 9)], paint, 0, 28)
+    # 난간을 두른 발코니
+    deck = foot + high
+    rim = 1.52
+    things.lathe([0, deck, 0], [[wide(high), -0.42], [rim - 0.08, 0], [rim - 0.08, 0], [rim, 0], [rim, 0], [rim, 0.16], [rim, 0.16], [0.6, 0.16]], paint, 0, 28)
+    floor = deck + 0.16
+    for a in np.arange(12) * math.tau / 12:
+        things.tube([[math.sin(a) * 1.44, floor, math.cos(a) * 1.44], [math.sin(a) * 1.44, floor + 0.92, math.cos(a) * 1.44]], 0.026, pale, 6, 5, False)
+    for up in (0.48, 0.92):
+        things.tube([[math.sin(a) * 1.44, floor + up, math.cos(a) * 1.44] for a in np.linspace(0, math.tau, 25)], 0.024, pale, 6, 5, False)
+    # 등롱: 낮은 벽, 창살, 등불, 둥근 지붕
+    things.lathe([0, floor, 0], [[0.74, 0], [0.74, 0.42], [0.74, 0.42], [0.2, 0.42]], paint, 0, 20)
+    things.lathe([0, floor + 0.42, 0], [[0.16, 0], [0.34, 0.16], [0.40, 0.5], [0.34, 0.84], [0.16, 1.0]], (1.0, 0.9, 0.7), 7, 14)
+    for a in (np.arange(8) + 0.5) * math.tau / 8:
+        things.tube([[math.sin(a) * 0.70, floor + 0.42, math.cos(a) * 0.70], [math.sin(a) * 0.70, floor + 1.46, math.cos(a) * 0.70]], 0.03, pale, 6, 5, False)
+    things.lathe([0, floor + 1.46, 0], [[0.2, 0], [0.92, 0], [0.92, 0], [0.92, 0.09], [0.92, 0.09], [0.78, 0.30], [0.52, 0.52], [0.18, 0.64], [0.18, 0.64], [0.10, 0.80], [0, 0.84]], paint, 0, 20)
+    things.tube([[0, floor + 2.2, 0], [0, floor + 3.3, 0]], 0.022, FRAME, 6, 5, False)
+    # 문이 달린 어귀: 몸통에서 조금 튀어나온 벽과 차양, 계단 한 단
+    front = wide(0) + 0.16
+    things.box([0, foot, front / 2 + 0.2], [1.24, 2.35, front - 0.4], paint, 0, skip="ub", cut=1.2)
+    things.box([0, foot + 2.35, front / 2 + 0.28], [1.46, 0.12, front - 0.1], pale, 0, cut=9)
+    things.box([0, foot, front + 0.012], [0.92, 2.08, 0.03], pale, 0, skip="ub", cut=9)
+    things.box([0, foot + 0.04, front + 0.035], [0.76, 1.96, 0.03], (0.20, 0.25, 0.27), 6, skip="ub", cut=9)
+    things.box([0, 0.2, front + 0.42], [1.3, 0.13, 0.5], CEMENT, 5, skip="u", cut=9)
+    # 몸통을 따라 난 작은 창
+    for a, up in ((0, 4.2), (0, 6.8), (1.9, 2.8), (-1.9, 5.4), (math.pi, 4.0), (math.pi, 6.6)):
+        at = np.array([math.sin(a), 0, math.cos(a)])
+        things.place(x + math.sin(turn + a) * (wide(up) - 0.06), TOP + foot + up, z + math.cos(turn + a) * (wide(up) - 0.06), turn + a, tilt=(-0.052, 0))
+        things.box([0, 0, 0], [0.56, 0.80, 0.24], pale, 0, skip="b", cut=9)
+        things.box([0, 0.09, 0.02], [0.40, 0.62, 0.24], (0.06, 0.09, 0.11), 4, skip="b", cut=9)
+    return [x, TOP + floor + 0.92, z]
+
+
 def jetty(path, seed, paint):
+    """콘크리트 덩이를 이어 만든 방파제. 바깥 바다 쪽에는 낮은 벽과 네 발 달린 블록이 있다"""
     r = np.random.default_rng(seed)
     path = np.array(path, float)
     run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
-    t = np.linspace(0, run[-1], round(run[-1] / 3) + 1)
+    t = np.linspace(0, run[-1], round(run[-1] / 1.5) + 1)
     x, z = np.interp(t, run, path[:, 0]), np.interp(t, run, path[:, 1])
-    for _ in range(4):
+    for _ in range(16):
         x[1:-1], z[1:-1] = (x[:-2] + x[2:] + 2 * x[1:-1]) / 4, (z[:-2] + z[2:] + 2 * z[1:-1]) / 4
     way = np.stack([np.gradient(x), np.gradient(z)], 1)
     way /= np.linalg.norm(way, axis=1, keepdims=True)
     side = np.stack([way[:, 1], -way[:, 0]], 1)  # 왼쪽
     out = np.sign(side[len(t) // 2] @ np.array([-1.0, 0.0])) or 1  # 바깥 바다 쪽
     row = lambda a, y: np.stack([x + side[:, 0] * a * out, np.full(len(t), float(y)), z + side[:, 1] * a * out], 1)
+    last = len(t) - 1 - round(3.2 / 1.5)  # 벽은 등대가 선 둥근 끝에 닿기 전에 멈춘다
     things.place()
-    profile = [(-3.6, SEA - 4), (-2.6, 0.7), (-2.6, 0.7), (1.7, 0.7), (1.7, 0.7), (1.7, 1.6), (1.7, 1.6), (2.4, 1.6), (2.4, 1.6), (4.6, SEA - 4)]
-    for (a, p), (b, q) in zip(profile[::2], profile[1::2]):
-        grid = np.stack([row(a, p), row(b, q)])
-        things.sheet(grid[:, ::-1] if out > 0 else grid, CEMENT, 5)
-    end = np.array([x[-1], z[-1]]) - way[-1] * 0.5
-    things.lathe([end[0], SEA - 4, end[1]], [[4.6, 0], [4.0, 4.7], [4.0, 4.7], [0, 4.7]], CEMENT, 5, 18)
-    # 네 발 달린 콘크리트 블록
+    line = [(-3.5, SEA - 4), (-2.7, TOP), (-1.9, TOP), (-0.6, TOP), (0.8, TOP), (1.7, TOP), (1.7, 1.75), (2.35, 1.75), (4.6, SEA - 4)]
+    curb = [(-2.7, TOP), (-2.7, TOP + 0.16), (-2.42, TOP + 0.16), (-2.42, TOP)]
+    for rows, stop in ((line[:6], len(t)), (line[5:8], last), (line[7:], len(t)), (curb, last)):
+        for p, q in zip(rows[:-1], rows[1:]):
+            grid = np.stack([row(*p)[:stop], row(*q)[:stop]])
+            things.sheet(grid if out > 0 else grid[:, ::-1], CEMENT, 5)
+    # 벽이 없는 끝에서는 바깥 비탈이 바닥에서 바로 내려간다
+    edge = np.stack([row(1.7, TOP)[last - 1:], row(2.7, TOP)[last - 1:]])
+    things.sheet(edge if out > 0 else edge[:, ::-1], CEMENT, 5)
+    end = [row(a, y)[last - 1] for a, y in ((1.7, TOP - 0.5), (3.02, TOP - 0.5), (2.35, 1.75), (1.7, 1.75))]
+    things.quad(*(end if out < 0 else [end[1], end[0], end[3], end[2]]), CEMENT, 5, 9)
+    # 덩이가 만나는 이음매
+    skin = [(-3.53, SEA - 3.9), (-2.73, TOP + 0.18), (-2.40, TOP + 0.18), (-2.40, TOP + 0.015), (1.685, TOP + 0.015), (1.685, 1.765), (2.365, 1.765), (4.63, SEA - 3.9)]
+    for k in range(4, last - 1, 4):
+        for (a, p), (b, q) in zip(skin[:-1], skin[1:]):
+            low, up, gap = row(a, p)[k], row(b, q)[k], np.array([way[k, 0], 0, way[k, 1]]) * 0.035
+            corner = [low - gap, low + gap, up + gap, up - gap]
+            things.quad(*(corner if out > 0 else corner[::-1]), np.array(CEMENT) * 0.30, 5, 9)
+    # 배를 묶는 쇠말뚝과 배가 닿는 자리의 고무
+    for k in range(6, last - 2, 6):
+        post = row(-2.05, TOP)[k]
+        things.place(*post)
+        things.lathe([0, 0, 0], [[0.20, 0], [0.20, 0.06], [0.12, 0.10], [0.11, 0.34], [0.19, 0.40], [0.19, 0.48], [0, 0.52]], (0.62, 0.42, 0.03), 6, 12)
+        rubber = row(-2.86, TOP - 1.15)[k]
+        things.place(rubber[0], rubber[1], rubber[2], math.atan2(way[k, 0], way[k, 1]))
+        things.tube([[0, 0, -0.5], [0, 0, 0.5]], 0.2, (0.03, 0.03, 0.03), 6, 8)
+    # 등대가 선 둥근 끝
+    head = np.array([x[-1], z[-1]])
+    things.place()
+    things.lathe([head[0], SEA - 4, head[1]], [[4.9, 0], [4.25, TOP - SEA + 4], [4.25, TOP - SEA + 4], *([far, TOP - SEA + 4] for far in (3.9, 3.4, 2.9, 2.5, 2.2))], CEMENT, 5, 32)
+    things.lathe([head[0], TOP, head[1]], [[4.25, 0], [4.25, 0.16], [4.25, 0.16], [3.97, 0.16], [3.97, 0.16], [3.97, 0]], CEMENT, 5, 32)
+    # 네 발 달린 콘크리트 블록. 벽을 뚫고 나오지 않게 바깥 비탈에 기대어 쌓는다
     legs = np.array([[0, 1, 0], [0.943, -0.333, 0], [-0.471, -0.333, 0.816], [-0.471, -0.333, -0.816]])
-    for i in range(1, len(t) - 1):
-        for a in (3.4, 5.0):
-            if r.random() < 0.18:
-                continue
-            at = row(a + r.uniform(-0.4, 0.4), 0)[i] + [r.uniform(-1, 1), 0, r.uniform(-1, 1)]
-            things.place(at[0], (0.45 if a < 4 else -0.75) + r.uniform(-0.25, 0.25), at[2], r.uniform(0, 6.3), 1, (r.uniform(-1, 1), r.uniform(-1, 1)))
-            for leg in legs:
-                things.tube([[0, 0, 0], leg * 1.15, leg * 1.22], [0.46, 0.29, 0.06], np.array(CEMENT) * r.uniform(0.85, 1.1), 5, 5, False)
-    things.place(end[0], 0.7, end[1])
-    things.lathe([0, 0, 0], [[1.9, 0], [1.9, 0.5], [1.9, 0.5], [1.35, 0.5], [1.35, 0.5], [1.0, 6.4], [1.0, 6.4], [1.55, 6.6], [1.55, 6.6], [1.55, 6.85], [1.55, 6.85], [0.75, 6.85]], paint, 6, 20)
-    things.lathe([0, 6.85, 0], [[0.62, 0], [0.62, 1.15]], (1.0, 0.9, 0.7), 7, 14)
-    things.lathe([0, 8.0, 0], [[0.86, 0], [0.86, 0], [0.8, 0.14], [0.5, 0.5], [0, 0.72]], paint, 6, 16)
-    things.tube([[0, 8.7, 0], [0, 9.6, 0]], 0.03, FRAME, 6, 4, False)
-    for a in np.arange(10) * math.tau / 10:
-        things.tube([[math.sin(a) * 1.48, 6.85, math.cos(a) * 1.48], [math.sin(a) * 1.48, 7.75, math.cos(a) * 1.48]], 0.025, FRAME, 6, 4, False)
-    things.tube([[math.sin(a) * 1.48, 7.75, math.cos(a) * 1.48] for a in np.linspace(0, math.tau, 21)], 0.03, FRAME, 6, 4, False)
-    things.box([0, 0.5, -1.18], [0.8, 1.9, 0.3], (0.75, 0.75, 0.73), 0, cut=9)
-    return [end[0], 0.7 + 7.4, end[1]]
+    spots = [(row(a, y)[k], way[k]) for k in range(3, len(t) - 2, 2) for a, y in ((4.25, -0.35), (5.75, -1.45))]
+    face = math.atan2(side[-1, 0] * out, side[-1, 1] * out)
+    spots += [(np.array([head[0] + math.sin(face + a) * far, y, head[1] + math.cos(face + a) * far]), way[-1]) for a in np.arange(-0.2, 2.0, 0.32) * np.sign(math.sin(math.atan2(way[-1, 0], way[-1, 1]) - face) or 1) for far, y in ((5.7, -0.7), (7.1, -1.6))]
+    for at, along in spots:
+        if r.random() < 0.1:
+            continue
+        slide = r.uniform(-0.5, 0.5)
+        things.place(at[0] + along[0] * slide, at[1] + r.uniform(-0.2, 0.2), at[2] + along[1] * slide, r.uniform(0, 6.3), 1, (r.uniform(-1, 1), r.uniform(-1, 1)))
+        for leg in legs:
+            things.tube([[0, 0, 0], leg * 1.10, leg * 1.18], [0.44, 0.29, 0.10], np.array(CEMENT) * r.uniform(0.88, 1.12), 5, 6, False)
+    back = way[-6]
+    return lighthouse(head[0], head[1], math.atan2(-back[0], -back[1]), paint)
 
 
 RED, WHITE = (0.52, 0.03, 0.02), (0.82, 0.82, 0.80)
-light = jetty([(-16, 121), (-28, 125), (-40, 119), (-43, 106), (-37, 93)], 5, RED)
+# 빨간 등대는 길에서 멀리 떨어진 곶 앞바다에 선다. 방파제 길을 달리는 동안 화면 가운데와 오른쪽 위 글자 사이로 보이는 자리다
+light = jetty([(-14, 141), (-26, 148), (-38, 155), (-49, 156), (-55, 149)], 5, RED)
 other = jetty([(-9, -106), (-32, -106), (-56, -94), (-66, -70), (-64, -44), (-58, -24)], 6, WHITE)
 halos.append([*light, 5.0, 1])
 halos.append([*other, 4.0, 2])
@@ -425,53 +498,92 @@ halos.append([*other, 4.0, 2])
 def boat(x, z, turn, long, wide, stripe, seed, squid=False):
     r = np.random.default_rng(seed)
     things.place(x, SEA, z, turn)
-    t = np.linspace(0, 1, 13)
-    beam = wide / 2 * np.minimum(1, 0.82 + t * 0.7) * np.sqrt(np.clip(1 - np.clip((t - 0.45) / 0.56, 0, 1) ** 2.4, 0, 1))
-    deck = 0.85 + 0.75 * np.clip((t - 0.35) / 0.65, 0, 1) ** 1.8 + 0.12 * (1 - t) ** 2
+    SHELL, PALE, RUBBER = (0.82, 0.82, 0.80), (0.75, 0.75, 0.74), (0.03, 0.03, 0.03)
+    t = np.linspace(0, 1, 17)
+    beam = wide / 2 * np.minimum(1, 0.86 + t * 0.7) * np.sqrt(np.clip(1 - np.clip((t - 0.45) / 0.555, 0, 1) ** 2.4, 0, 1))
+    deck = 0.80 + 0.80 * np.clip((t - 0.35) / 0.65, 0, 1) ** 1.8 + 0.10 * (1 - t) ** 2
     zed = (t - 0.5) * long
+    # 배의 옆면: 아래에서 위로 갈수록 넓어지고 뱃머리는 앞으로 내민다
     row = lambda k, y, push=0.0: np.stack([beam * k, y, zed + push * np.clip((t - 0.5) * 2, 0, 1) ** 2], 1)
-    hull = [row(0.55, np.full(13, -0.5), -0.6), row(0.86, np.full(13, 0.02)), row(0.86, np.full(13, 0.02)), row(0.98, deck - 0.34, 0.25), row(0.98, deck - 0.34, 0.25), row(1.0, deck - 0.1, 0.32), row(1.0, deck - 0.1, 0.32), row(1.03, deck + 0.12, 0.4)]
-    for k, paint in ((0, (0.30, 0.05, 0.035)), (2, (0.80, 0.80, 0.78)), (4, stripe), (6, (0.82, 0.82, 0.80))):
+    flat = lambda y: np.full(len(t), y)
+    bands = [(row(0.55, flat(-0.5), -0.6), row(0.88, flat(0.05)), (0.30, 0.05, 0.035)), (row(0.88, flat(0.05)), row(0.99, deck - 0.30, 0.26), SHELL),
+             (row(0.99, deck - 0.30, 0.26), row(1.01, deck - 0.06, 0.34), stripe), (row(1.01, deck - 0.06, 0.34), row(1.04, deck + 0.30, 0.46), SHELL)]
+    for low, high, paint in bands:
         for s in (1, -1):
-            grid = np.stack([hull[k], hull[k + 1]]) * [s, 1, 1]
+            grid = np.stack([low, high]) * [s, 1, 1]
             things.sheet(grid[:, ::-1] if s > 0 else grid, paint, 11)
-    top = row(0.98, deck - 0.12, 0.36)
-    things.sheet(np.stack([top, top * [-1, 1, 1]])[:, ::-1], (0.28, 0.44, 0.40), 11)
-    back = [hull[0][0], hull[7][0]]
-    things.quad(back[0] * [1, 1, 1], back[0] * [-1, 1, 1], back[1] * [-1, 1, 1], back[1], (0.78, 0.78, 0.76), 11, 9)
-    # 조타실
-    c, h, base = -long * 0.17, 1.95, float(np.interp(0.33, t, deck)) - 0.12
-    a, b = wide * 0.27, long * 0.115
-    things.box([0, base, c], [a * 2, h, b * 2], (0.82, 0.83, 0.82), 11, skip="u", cut=9)
-    things.box([0, base + h, c + 0.1], [a * 2 + 0.3, 0.1, b * 2 + 0.5], stripe, 11, cut=9)
-    lit = (0.9, 0.7, 0.4) if squid else (0.03, 0.04, 0.05)
-    y0, y1 = base + 1.0, base + 1.65
-    things.quad([-a * 0.86, y0, c + b + 0.02], [a * 0.86, y0, c + b + 0.02], [a * 0.86, y1, c + b + 0.02], [-a * 0.86, y1, c + b + 0.02], lit, 12, 9)
+        a, b = low[0], high[0]  # 뒤판도 옆면과 같은 띠로 이어진다
+        things.quad(a, a * [-1, 1, 1], b * [-1, 1, 1], b, paint, 11, 9)
+    # 뱃전의 두께와 안쪽 면, 갑판
+    lip, inner, base_ = row(1.04, deck + 0.30, 0.46), row(0.95, deck + 0.30, 0.30), row(0.93, deck, 0.26)
+    inner[0, 2] = base_[0, 2] = zed[0] + 0.10
     for s in (1, -1):
-        p = [[(a + 0.02) * s, y0, c + b * 0.8 * s], [(a + 0.02) * s, y0, c - b * 0.8 * s], [(a + 0.02) * s, y1, c - b * 0.8 * s], [(a + 0.02) * s, y1, c + b * 0.8 * s]]
-        things.quad(*p, lit, 12, 9)
+        for low, high, paint in ((lip, inner, SHELL), (inner, base_, (0.66, 0.70, 0.67))):
+            grid = np.stack([low, high]) * [s, 1, 1]
+            things.sheet(grid[:, ::-1] if s > 0 else grid, paint, 11)
+    things.quad(lip[0], lip[0] * [-1, 1, 1], inner[0] * [-1, 1, 1], inner[0], SHELL, 11, 9)
+    things.quad(base_[0] * [-1, 1, 1], base_[0], inner[0], inner[0] * [-1, 1, 1], (0.66, 0.70, 0.67), 11, 9)
+    things.sheet(np.stack([base_, base_ * [-1, 1, 1]])[:, ::-1], (0.28, 0.44, 0.40), 11)
+    # 옆구리를 두르는 고무 띠
+    for s in (1, -1):
+        things.tube(row(1.03, deck - 0.05, 0.36)[:-1] * [s, 1, 1], 0.045, RUBBER, 11, 5, False)
+    things.tube([bands[3][0][0] * [1.02, 1, 1] - [0, 0, 0.02], bands[3][0][0] * [-1.02, 1, 1] - [0, 0, 0.02]], 0.05, RUBBER, 11, 5, False)
+    # 조타실: 네 쪽에 창이 있고 지붕이 앞으로 조금 나온다
+    c, h, base = -long * 0.17, 1.95, float(np.interp(0.33, t, deck))
+    a, b = wide * 0.27, long * 0.115
+    things.box([0, base, c], [a * 2, h, b * 2], SHELL, 11, skip="u", cut=1.0)
+    things.box([0, base + 0.02, c], [a * 2 + 0.03, 0.20, b * 2 + 0.03], stripe, 11, skip="ut", cut=9)
+    things.box([0, base + h, c + 0.12], [a * 2 + 0.34, 0.09, b * 2 + 0.56], stripe, 11, cut=9)
+    lit = (0.9, 0.7, 0.4) if squid else (0.03, 0.04, 0.05)
+    y0, y1 = base + 0.98, base + 1.66
+
+    def pane(face, u0, u1, low=y0):
+        """조타실 벽의 창 한 장. face는 (바깥쪽 x, 바깥쪽 z)"""
+        fx, fz = face
+        for grow, out, paint, kind in ((0.045, 0.012, PALE, 11), (0, 0.024, lit, 12)):
+            q = lambda u, y: [fx * (a + out) + fz * u, y, c + fz * (b + out) - fx * u]
+            things.quad(q(u0 - grow, low - grow), q(u1 + grow, low - grow), q(u1 + grow, y1 + grow), q(u0 - grow, y1 + grow), paint, kind, 9)
+
+    third = a * 2 / 3
+    for k in range(3):
+        pane((0, 1), -a + third * k + 0.07, -a + third * (k + 1) - 0.07)
+    for s in (1, -1):
+        pane((s, 0), -b + 0.12, -0.06)
+        pane((s, 0), 0.06, b - 0.12)
+    pane((0, -1), -a + 0.12, -0.12)
+    things.box([a * 0.42 * -1, base + 0.06, c - b - 0.015], [a * 0.72, 1.62, 0.03], (0.60, 0.62, 0.61), 11, skip="uf", cut=9)
+    for s in (1, -1):  # 지붕 위의 난간
+        things.tube([[a * s, base + h + 0.09, c - b], [a * s, base + h + 0.42, c - b], [a * s, base + h + 0.42, c + b], [a * s, base + h + 0.09, c + b]], 0.018, PALE, 11, 4, False)
+    things.tube([[a, base + h + 0.42, c - b], [-a, base + h + 0.42, c - b]], 0.018, PALE, 11, 4, False)
+    # 벽에 건 구명 튜브
+    ring = [[-(a + 0.05), base + 0.62 + 0.24 * math.cos(v), c + 0.24 * math.sin(v)] for v in np.linspace(0, math.tau, 13)]
+    things.tube(ring, 0.055, (0.80, 0.20, 0.03), 11, 6, False)
     # 돛대와 줄
     mast = base + h + (2.6 if squid else 1.7)
-    things.tube([[0, base + h, c], [0, mast, c]], 0.045, (0.75, 0.75, 0.74), 11, 5, False)
-    bow = [0, float(deck[-1]) + 0.9, long * 0.47]
-    things.tube([[0, float(deck[-1]), long * 0.47], bow], 0.04, (0.75, 0.75, 0.74), 11, 5, False)
+    things.tube([[0, base + h, c], [0, mast, c]], 0.045, PALE, 11, 6, False)
+    things.tube([[-0.5, mast - 0.45, c], [0.5, mast - 0.45, c]], 0.025, PALE, 11, 4, False)
+    bow = [0, float(deck[-1]) + 1.05, long * 0.47]
+    things.tube([[0, float(deck[-1]), long * 0.47], bow], 0.04, PALE, 11, 5, False)
     for end in (bow, [0, base + 1.4, -long * 0.48]):
         things.tube([[0, mast - 0.1, c], end], 0.012, (0.2, 0.2, 0.2), 11, 3, False)
+    things.tube([[0, base, -long * 0.48], [0, base + 1.45, -long * 0.48]], 0.035, PALE, 11, 5, False)
     if squid:  # 집어등을 두 줄로 매단다
         for s in (1, -1):
             rail = [[wide * 0.34 * s, base + 2.75, z_] for z_ in (-long * 0.42, long * 0.36)]
             things.tube(rail, 0.03, (0.7, 0.7, 0.7), 11, 4, False)
+            for z_ in (rail[0][2] + 0.1, c, rail[1][2] - 0.1):
+                things.tube([[wide * 0.34 * s, base, z_], [wide * 0.34 * s, base + 2.75, z_]], 0.028, PALE, 11, 4, False)
             for z_ in np.linspace(rail[0][2] + 0.3, rail[1][2] - 0.3, 11):
-                things.lathe([wide * 0.34 * s, base + 2.28, z_], [[0.0, 0], [0.1, 0.08], [0.1, 0.24], [0.03, 0.38]], (0.80, 0.84, 0.86), 13, 6)
+                things.lathe([wide * 0.34 * s, base + 2.36, z_], [[0.0, 0], [0.07, 0.03], [0.10, 0.11], [0.08, 0.20], [0.035, 0.27], [0.035, 0.39]], (0.80, 0.84, 0.86), 13, 10)
         halos.extend([x + math.sin(turn) * u * long, SEA + base + 2.4, z + math.cos(turn) * u * long, 8.5, 3] for u in (-0.32, 0, 0.28))
         lamps.append([x + 3, z, 0.0, 0.7])
     # 뱃전에 매단 타이어와 상자
     for s in (1, -1):
         for u in (-0.3, -0.05, 0.18):
             w = float(np.interp(u + 0.5, t, beam))
-            things.tube([[(w + 0.1) * s, 0.42 + 0.26 * math.cos(v), long * u + 0.26 * math.sin(v)] for v in np.linspace(0, math.tau, 8)], 0.09, (0.03, 0.03, 0.03), 11, 3, False)
+            things.tube([[(w * 0.95 + 0.07) * s, 0.42 + 0.26 * math.cos(v), long * u + 0.26 * math.sin(v)] for v in np.linspace(0, math.tau, 11)], 0.09, RUBBER, 11, 5, False)
     for _ in range(4):
-        things.box([r.uniform(-0.5, 0.5) * wide * 0.5, float(np.interp(0.72, t, deck)) - 0.12, long * r.uniform(0.08, 0.27)], [0.62, 0.36, 0.44], ((0.05, 0.16, 0.5), (0.62, 0.30, 0.04), (0.55, 0.06, 0.05))[r.integers(3)], 11, cut=9)
+        things.box([r.uniform(-0.5, 0.5) * wide * 0.5, float(np.interp(0.72, t, deck)) - 0.02, long * r.uniform(0.08, 0.27)], [0.62, 0.36, 0.44], ((0.05, 0.16, 0.5), (0.62, 0.30, 0.04), (0.55, 0.06, 0.05))[r.integers(3)], 11, cut=9)
 
 
 BLUE, GREEN, CORAL, SKYBLUE = (0.03, 0.13, 0.42), (0.03, 0.27, 0.19), (0.62, 0.09, 0.05), (0.09, 0.36, 0.52)
@@ -559,7 +671,7 @@ print("나무", land.trees, "풀", len(kinds) - land.trees, [kinds.count(k) for 
 land.shadow()
 plants = land.rows()
 land.terrain([EDGE - 0.05, WALL + 0.1, 5.3, 6.4, 8.0, 10.0, 12.5, 16, 20, 25], SEA - 1.4, 5.0)
-things.store(land)
+things.store(land, bright=0.42)
 
 # 바다의 깊이(1/10m). 얕은 곳의 물빛과 물가의 거품에 쓴다
 gx, gz = np.arange(-120, 13, 4.0), np.arange(-164, 193, 4.0)
