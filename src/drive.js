@@ -418,11 +418,11 @@ export class Drive {
     const big = clamp(high - 1.4, 0, 0.6); // 키가 큰 차는 지붕 너머로 길이 보이게 더 높은 데서 본다
     const goal = {
       az: now.az + wrap(this.lookAz - now.az),
-      pol: (tall ? 1.24 : 1.31) - big * 0.07 + this.course.low + Math.atan(this.climb) * 0.9,
+      pol: (tall ? 1.32 : 1.38) - big * 0.07 + this.course.low + Math.atan(this.climb) * 0.9,
       dist: long * (tall ? 1.95 : 1.9) + pace * 0.5 + (calm ? 0 : this.push.along * 0.06), // 튀어 나가면 멀어지고 멈추면 다가온다
-      y: 0.95 + big,
-      fov: (tall ? 58 : 40) + pace * 9,
-      shift: tall ? 0.02 : 0.03,
+      y: 1.05 + big,
+      fov: (tall ? 57 : 40) + pace * 9,
+      shift: tall ? 0.015 : -0.06, // 넓은 화면에서는 차를 조금 아래에 두고 지평선 위로 풍경을 넓게 남긴다
       slide: 0, // 순위 판을 비켜 있던 차가 가운데로 돌아온다
       ahead: tall ? 1.6 : 1.8,
     };
@@ -435,8 +435,10 @@ export class Drive {
     this.lead = mix(this.lead, goal.ahead, pull);
     this.from.x *= 1 - pull;
     this.from.z *= 1 - pull;
-    const [sin, cos] = [Math.sin(this.lookAz), Math.cos(this.lookAz)];
-    const swing = calm ? 0 : this.push.across * 0.03; // 도는 동안 차가 화면에서 바깥으로 조금 밀린다
+    // 넓은 화면에서는 도는 쪽을 넓게 보여 주고, 좁은 화면에서는 차가 끝으로 밀리지 않게 카메라가 보는 쪽을 따른다
+    const toward = tall ? now.az : this.lookAz;
+    const [sin, cos] = [Math.sin(toward), Math.cos(toward)];
+    const swing = calm ? 0 : this.push.across * (tall ? 0.015 : 0.03); // 도는 동안 차가 화면에서 바깥으로 조금 밀린다
     const { seen } = this;
     now.x = seen.x + this.from.x - sin * this.lead - cos * swing;
     now.z = seen.z + this.from.z - cos * this.lead + sin * swing;

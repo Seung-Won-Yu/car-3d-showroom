@@ -129,13 +129,16 @@ legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-pat
 }
 /* 달릴 때는 알림이 길어져서 더 넓게 깐다 */
 #app[data-mode="drive"][data-view="interior"] .top::before { inset-block-end: -40px; background: radial-gradient(560px 100% at 0 0, var(--shade) 58%, transparent), radial-gradient(420px 100% at 100% 0, var(--shade) 30%, transparent); }
+/* 바깥에서 볼 때는 풍경이 주인공이라 안개를 옅게 깔고, 글자 둘레에만 같은 색을 번지게 한다 */
 #app[data-mode="drive"][data-view="exterior"] .top::before {
-  inset-block-end: -56px;
-  background: radial-gradient(480px 100% at 0 0, var(--cloud) 46%, transparent), radial-gradient(420px 100% at 100% 0, var(--cloud) 34%, transparent);
-  opacity: 0.72;
+  inset-block-end: -20px;
+  background: radial-gradient(min(500px, 90vw) 108% at 0 0, var(--cloud) 50%, transparent), radial-gradient(340px 90% at 100% 0, var(--cloud) 24%, transparent);
+  opacity: 0.6;
 }
+#app[data-mode="drive"][data-view="exterior"] .top :is(h1, .tab, .clock, .speed, .note, .gate) { text-shadow: 0 0 2px var(--cloud), 0 0 4px var(--cloud), 0 0 7px var(--cloud), 0 0 14px var(--cloud); }
+#app[data-mode="drive"][data-view="exterior"] .map .under { stroke: var(--cloud); stroke-width: 7px; opacity: 0.6; }
 #app[data-deep="true"] .top::before { opacity: 1; }
-#app[data-mode="drive"][data-deep="true"][data-view="exterior"] .top::before { opacity: 0.85; }
+#app[data-mode="drive"][data-deep="true"][data-view="exterior"] .top::before { opacity: 0.72; }
 /* 다시 보기와 완주 화면에서는 차가 글자 뒤로 지나간다. 저장하는 영상과 같이 위를 어둡게 하고 흰 글자를 쓴다 */
 #app:is([data-mode="result"], [data-mode="replay"]) { --charge: #5fe39a; --limit: #ff5a43; --ink: #f5f6f6; --muted: #d8dcde; }
 #app:is([data-mode="result"], [data-mode="replay"]) .top::before {
@@ -351,7 +354,7 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
 .pedals { display: grid; grid-template-columns: repeat(2, var(--pedal)); gap: 12px; }
 .hand { grid-column: 2; }
 .pedal { display: grid; place-items: center; width: var(--pedal); height: var(--pedal); border-radius: 50%; border: 1.5px solid var(--ink); background: color-mix(in srgb, var(--paper) 62%, transparent); font-size: 0.9375rem; font-weight: 600; pointer-events: auto; touch-action: none; transition: transform 120ms var(--out); }
-.pedal[data-on] { background: var(--ink); color: var(--paper); transform: scale(0.95); }
+.pedal[data-on="true"] { background: var(--ink); color: var(--paper); transform: scale(0.95); }
 @media (hover: hover) and (pointer: fine) { .pad { display: none; } }
 
 /* 앞서가는 유령차의 이름 */
@@ -438,10 +441,6 @@ fieldset:disabled { opacity: 0.45; }
 /* 도심에서는 간판의 글자가 글 뒤에 비치지 않게 그 자리만 더 짙게 깐다. 좁은 화면에서는 풍경을 다 가려서 하지 않는다 */
 @media (min-width: 600px) {
   #app[data-deep="true"] .top::before { --corner: 580px; }
-  #app[data-mode="drive"][data-deep="true"][data-view="exterior"] .top::before {
-    background: radial-gradient(620px 100% at 0 0, var(--cloud) 62%, transparent), radial-gradient(420px 100% at 100% 0, var(--cloud) 34%, transparent);
-    opacity: 0.9;
-  }
 }
 
 /* 넓은 화면: 이름은 왼쪽, 고르는 것은 오른쪽 */
