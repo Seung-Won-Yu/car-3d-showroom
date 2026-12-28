@@ -23,6 +23,9 @@ const RIDE = { spring: 150, damp: 0.42, bar: 46, nod: 1.1, tip: 0.55 };
 // 벽: 튀는 정도와 스치는 마찰, 부딪혀 돌아가는 정도(실제는 1). 벽에 기대어 달리면 pace까지 속도가 빠르게 준다
 const WALL = { bounce: 0.2, rub: 0.2, twist: 0.35, pace: 7, drag: 0.8 };
 
+// 부딪혀서 속도가 1 m/s 바뀔 때마다 차체가 숙이고 기우는 빠르기(라디안/초)와 그 한계
+const JAR = { nod: 0.075, tip: 0.06, most: 0.9 };
+
 const toward = (value, goal, most) => value + clamp(goal - value, -most, most);
 // 미끄럼 각도에 따라 타이어가 버티는 비율(-1~1)과, 그만큼 버티게 하는 각도
 const hold = (slip) => Math.sin(SHAPE * Math.atan((BITE * slip) / PEAK));
@@ -222,8 +225,10 @@ export function shove(body, x, z, spin = 0) {
   body.vz += z;
   body.spin += spin;
   const s = Math.sin(body.heading), c = Math.cos(body.heading);
-  body.ahead = body.vx * s + body.vz * c;
-  body.across = body.vx * c - body.vz * s;
+  const [ahead, across] = [body.vx * s + body.vz * c, body.vx * c - body.vz * s];
+  body.pitching = clamp(body.pitching + (body.ahead - ahead) * JAR.nod, -JAR.most, JAR.most);
+  body.leaning = clamp(body.leaning + (across - body.across) * JAR.tip, -JAR.most, JAR.most);
+  Object.assign(body, { ahead, across });
 }
 
 // 차의 모서리가 벽에 닿았다. 닿은 자리에서 튕기므로 비스듬히 부딪히면 차가 돌아가고, 스치면 벽을 타고 흐른다.

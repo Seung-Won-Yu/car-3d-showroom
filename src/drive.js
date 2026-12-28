@@ -7,13 +7,14 @@ import { tread } from "./ground.js";
 import { CONE, MISSED, TICKS, Trail } from "./lap.js";
 import { clamp, ease, mix, smooth, spring, wrap } from "./motion.js";
 import { aim } from "./rig.js";
-import { WHEELS, knock, middleOf, roll, shove, still } from "./weight.js";
+import { LOCK, WHEELS, knock, middleOf, roll, shove, still } from "./weight.js";
 
 const STEP = 1 / TICKS; // 물리는 화면 주사율과 상관없이 늘 같은 간격으로 계산한다
 const PAST = 1.3; // 한 바퀴를 마친 뒤 결과를 보여 주기까지(초). 결승선을 지나 멀어지는 차를 본다
 const OFF = 0.7; // 길 끝에서 이만큼 벗어나면 길 밖이다(m)
 // 앞 굽이에서 타이어를 얼마나 쓰는 속도까지 두는지. 핸들을 놓고 있으면 easy로 천천히 돌고, 직접 꺾어 달리면 돌 수 없는 속도만 막는다
 const PUSH = { easy: 0.45, own: 1.15 };
+const SWEEP = 1.7; // 벽에 코를 박고 가속할 때 머리가 돌아가는 빠르기(라디안/초)
 const RESTED = 7; // 핸들에서 손을 뗀 것으로 보기까지(초)
 
 const X = new Vector3(1, 0, 0);
@@ -188,13 +189,24 @@ export class Drive {
     // 벽에 코를 박고 멈췄으면, 가속만 밟아도 꺾은 쪽이나 길 쪽으로 머리가 돌아가 빠져나온다.
     const nosed = wall.stuck > 0.3 ? wall.since < 1 && this.speed < 7 && Math.abs(astray) > 0.3 : wall.since < 0.3 && this.speed < 1.5;
     wall.stuck = input.gas && nosed ? wall.stuck + dt : 0;
-    if (wall.stuck > 0.3) {
-      body.heading += (input.steer || clamp(-astray * 3, -1, 1)) * 1.8 * dt;
-      body.spin -= body.spin * ease(12, dt);
-    }
+    if (wall.stuck > 0.3) this.sweep(input.steer || clamp(-astray * 3, -1, 1), dt);
     push.along += (body.along - push.along) * ease(14, dt);
     push.across += (body.aside - push.across) * ease(14, dt);
     this.revving = engine.step(dt, { ahead: body.ahead, gas: body.ahead < -0.2 ? body.brake : body.gas });
+  }
+
+  // 벽을 긁으며 머리를 돌린다. 뒷바퀴는 제자리에 두고 앞바퀴를 끝까지 꺾은 채 앞이 옆으로 쓸려 간다.
+  sweep(side, dt) {
+    const { body, wall, car } = this;
+    const turn = side * SWEEP * smooth(wall.stuck, 0.3, 0.6) * dt;
+    const { rear } = car.axles;
+    const from = [Math.sin(body.heading) * rear, Math.cos(body.heading) * rear];
+    body.heading += turn;
+    body.x += from[0] - Math.sin(body.heading) * rear;
+    body.z += from[1] - Math.cos(body.heading) * rear;
+    body.rolled += Math.abs(turn) * (car.axles.front - rear);
+    body.steer += (side * LOCK - body.steer) * ease(10, dt);
+    body.spin -= body.spin * ease(12, dt);
   }
 
   // 네 바퀴가 밟은 바닥
