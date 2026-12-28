@@ -5,21 +5,35 @@ import { clamp } from "./motion.js";
 
 const GRAVITY = 9.81;
 const ROUNDS = 4; // 닿은 점들의 힘을 이만큼 되풀이해서 맞춘다
-const FLOOR = { bounce: 0.28, rub: 0.55 };
-const CAR = { bounce: 0.35, rub: 0.3, lift: 0.2, high: 5, tall: 1 }; // lift: 비스듬한 범퍼가 물건을 띄우는 정도, high: 위로 뜨는 가장 빠른 속도(m/s), tall: 부딪히는 높이
+const RUB = 0.55; // 바닥의 마찰
+const ROLL = 0.09; // 구르는 것을 멎게 하는 마찰
+// 차는 범퍼 높이(low~high)에서 민다. 그보다 높은 자리(tall)는 보닛 위라 닿지 않는다. curve: 앞뒤가 둥글어서 모서리로 친 물건은 옆으로 비켜 난다
+const CAR = { bounce: 0.12, rub: 0.2, low: 0.2, high: 0.6, tall: 0.95, curve: [0.35, 0.6] };
+const EACH = { bounce: 0.15, rub: 0.35, soft: 0.25 }; // 물건끼리. soft보다 느리게 닿으면 잠든 물건은 깨지 않는다(m/s)
+const LEAP = 2.4; // 물건이 튀어 오르는 가장 빠른 속도(m/s). 이보다 빠르면 풍선처럼 떠 보인다
 const QUIET = 0.35; // 이만큼 가만히 있으면 잠든다(초)
 
 const r = new Vector3(), n = new Vector3(), up = new Vector3(), arm = new Vector3(), push = new Vector3(), side = new Vector3();
+const gap = new Vector3(), flat = new Vector3(), spot = new Vector3(), slip = new Vector3(), speed = new Vector3(), lid = new Vector3();
+const UP = new Vector3(0, 1, 0);
 const inverse = new Quaternion(), spin = new Quaternion();
 const cross = (out, a, b) => out.crossVectors(a, b);
 
+// 무게 중심에서 윗면과 바닥까지의 높이(top, foot)와, 위에 얹힌 것을 받치는 반지름(hold)
+const boundsOf = ({ points, wide, round }) => (round ? { top: round, foot: round, hold: round } : {
+  top: Math.max(...points.map(({ y }) => y)),
+  foot: -Math.min(...points.map(({ y }) => y)),
+  hold: Math.max(wide, ...points.map(({ x, z }) => Math.hypot(x, z))) + 0.01,
+});
+
 export class Tumble {
-  // things: [{ shape, at, turn }]. shape는 { points 무게 중심에서 잰 모서리, inertia 돌리기 어려운 정도(무게로 나눈 값), size 다른 물건과 닿는 반지름, heft 차 무게에 견준 무게, round 둥근 물건 }
+  // things: [{ shape, at, turn }]. shape는 { points 무게 중심에서 잰 모서리, inertia 돌리기 어려운 정도(무게로 나눈 값), size 어림한 반지름,
+  //   wide 다른 물건과 닿는 반지름, bounce 바닥에서 튀는 정도, heft 차 무게에 견준 무게, round 둥근 물건 }
   // floorAt(body)는 그 자리의 길, wallAt(on, 쪽)은 벽까지의 거리
   constructor(things, { floorAt, wallAt }) {
     this.floorAt = floorAt;
     this.wallAt = wallAt;
-    this.bodies = things.map((thing) => ({ ...thing, home: thing.at.clone(), stood: thing.turn.clone(), v: new Vector3(), w: new Vector3() }));
+    this.bodies = things.map((thing) => ({ ...thing, shape: { ...thing.shape, ...boundsOf(thing.shape) }, home: thing.at.clone(), stood: thing.turn.clone(), v: new Vector3(), w: new Vector3() }));
     this.reset();
   }
 
@@ -30,7 +44,7 @@ export class Tumble {
       body.turn.copy(body.stood);
       body.v.set(0, 0, 0);
       body.w.set(0, 0, 0);
-      Object.assign(body, { awake: false, touched: false, still: 0 });
+      Object.assign(body, { awake: false, touched: false, propped: false, still: 0 });
     }
     this.moved = true;
   }
@@ -139,8 +153,12 @@ export class Tumble {
       const [k, depth] = bySide ? [Math.sign(x), out] : [Math.sign(z), front];
       n.set(bySide ? box.cos * k : box.sin * k, 0, bySide ? -box.sin * k : box.cos * k);
       if (depth > deepest) [deepest, mx, mz] = [depth, n.x, n.z];
-      n.y = CAR.lift;
-      n.normalize();
+      if (!bySide) {
+        const from = x / box.wide;
+        const round = CAR.curve[0] * from + CAR.curve[1] * from ** 3;
+        n.set(n.x + box.cos * round, 0, n.z - box.sin * round).normalize();
+      }
+      r.y = clamp(at.y + r.y - box.y, CAR.low, CAR.high) + box.y - at.y;
       const force = this.contact(body, sx, sz, CAR.bounce, CAR.rub);
       recoil.x -= n.x * force * shape.heft;
       recoil.z -= n.z * force * shape.heft;
@@ -151,7 +169,6 @@ export class Tumble {
       at.z += mz * Math.min(deepest, 0.12);
       touched = true;
     }
-    body.v.y = Math.min(body.v.y, CAR.high);
     return touched;
   }
 
@@ -172,7 +189,7 @@ export class Tumble {
         if (gap > 0.004) continue;
         if (!round) deep = Math.max(deep, -gap);
         n.copy(towards);
-        this.contact(body, 0, 0, round ? 0 : FLOOR.bounce, FLOOR.rub);
+        this.contact(body, 0, 0, round ? 0 : shape.bounce, RUB);
         grounded = true;
       }
     }
@@ -190,10 +207,18 @@ export class Tumble {
         v.z -= into * 1.35 * z;
       }
     }
-    // 바닥에 닿아 구르는 것은 차츰 멎는다
+    // 바닥에 닿아 구르거나 다른 물건에 얹힌 것은 차츰 멎는다
+    grounded ||= body.propped;
+    body.propped = false;
     const drag = Math.exp(-(grounded ? 1.6 : 0.2) * dt);
     w.multiplyScalar(drag);
     v.multiplyScalar(Math.exp(-(grounded ? 0.5 : 0.0015 / shape.heft) * dt)); // 가벼운 것은 바람을 받아 멀리 가지 못한다
+    if (grounded) {
+      const slow = 1 - Math.min(1, (ROLL * GRAVITY * dt) / Math.max(1e-6, v.length()));
+      v.multiplyScalar(slow);
+      if (shape.round) w.multiplyScalar(slow);
+    }
+    v.y = Math.min(v.y, LEAP);
     const fast = w.length();
     if (fast > 30) w.multiplyScalar(30 / fast);
     at.addScaledVector(v, dt);
@@ -206,34 +231,110 @@ export class Tumble {
     w.set(0, 0, 0);
   }
 
-  // 물건끼리는 공처럼 부딪힌다.
+  // along 쪽(sign이 -1이면 반대쪽)으로 물건이 나와 있는 길이. 물건은 원기둥이나 공으로 본다
+  extent({ shape, turn }, along, sign = 1) {
+    if (shape.round) return shape.round;
+    const upright = clamp(arm.copy(UP).applyQuaternion(turn).dot(along) * sign, -1, 1);
+    return (upright > 0 ? shape.top : -shape.foot) * upright + shape.wide * Math.sqrt(1 - upright * upright);
+  }
+
   meet() {
     const { bodies } = this;
-    for (const a of bodies) {
-      if (!a.awake) continue;
-      for (const b of bodies) {
-        if (a === b || (b.awake && bodies.indexOf(b) < bodies.indexOf(a))) continue;
-        const gap = a.shape.size + b.shape.size;
-        side.subVectors(b.at, a.at);
-        const far = side.length();
-        if (far >= gap || far < 1e-4) continue;
-        side.multiplyScalar(1 / far);
-        const into = a.v.dot(side) - b.v.dot(side);
-        const total = a.shape.heft + b.shape.heft;
-        const [give, take] = [b.shape.heft / total, a.shape.heft / total];
-        const force = Math.max(0, into) * 1.3;
-        const apart = clamp(gap - far, 0, 0.03);
-        if (!b.awake && force < 0.25 && apart < 0.02) continue;
-        a.v.addScaledVector(side, -force * give);
-        b.v.addScaledVector(side, force * take);
-        a.at.addScaledVector(side, -apart * give);
-        b.at.addScaledVector(side, apart * take);
-        // 스친 만큼 돌기 시작한다
-        const slide = arm.subVectors(b.v, a.v).cross(side).multiplyScalar(0.25 / gap);
-        a.w.add(slide);
-        b.w.add(slide);
-        if (!b.awake) this.rouse(b);
+    bodies.forEach((a, i) => {
+      if (a.awake) bodies.forEach((b, j) => a !== b && (j > i || !b.awake) && this.bump(a, b));
+    });
+  }
+
+  // 두 물건이 부딪힌다. 옆으로 닿으면 서로 밀고, 위아래로 닿으면 얹힌다.
+  bump(a, b) {
+    gap.subVectors(b.at, a.at);
+    const far = Math.hypot(gap.x, gap.z);
+    const near = a.shape.wide + a.shape.top + b.shape.wide + b.shape.top;
+    if (far > near || Math.abs(gap.y) > near) return;
+    if (far > 1e-3) flat.set(gap.x / far, 0, gap.z / far);
+    else flat.set(1, 0, 0);
+    const [wideA, wideB] = [this.extent(a, flat), this.extent(b, flat, -1)];
+    const into = wideA + wideB - far;
+    if (into <= 0) return;
+    // 아래 물건이 서 있으면 그 윗면에, 누워 있으면 가장 높은 자리에 얹힌다
+    const [low, top] = gap.y > 0 ? [a, b] : [b, a];
+    lid.copy(UP).applyQuaternion(low.turn);
+    if (low.shape.round || Math.abs(lid.y) < 0.9) lid.copy(UP);
+    else lid.multiplyScalar(Math.sign(lid.y));
+    const above = Math.sign(gap.y) || 1;
+    const [highA, highB] = [this.extent(a, lid, above), this.extent(b, lid, -above)];
+    const over = highA + highB - Math.abs(gap.dot(lid));
+    if (over <= 0) return;
+    if (over < into) {
+      n.copy(lid);
+      top.propped = true;
+      this.press(low, top, over, this.rests(low, top, low === a ? highA : highB), true);
+    } else {
+      // 두 물건의 높이가 겹치는 자리의 가운데
+      const lo = Math.max(a.at.y - this.extent(a, UP, -1), b.at.y - this.extent(b, UP, -1));
+      const hi = Math.min(a.at.y + this.extent(a, UP), b.at.y + this.extent(b, UP));
+      n.copy(flat);
+      this.press(a, b, into, [a.at.clone().addScaledVector(flat, wideA).setY((lo + hi) / 2)]);
+    }
+  }
+
+  // 위에 얹힌 물건을 받치는 자리들: 아래 물건의 윗면(무게 중심에서 high만큼 위)에 놓인 모서리.
+  // 모서리가 다 밖에 있으면 무게 중심에 가장 가까운 자리
+  rests(low, top, high) {
+    const found = [];
+    const { hold } = low.shape;
+    for (const point of top.shape.points) {
+      spot.copy(point).applyQuaternion(top.turn).add(top.at);
+      r.subVectors(spot, low.at);
+      const up = r.dot(n);
+      if (up < high + 0.004 && r.lengthSq() - up * up < hold * hold) found.push(spot.clone());
+    }
+    if (found.length) return found;
+    r.subVectors(top.at, low.at);
+    r.addScaledVector(n, -r.dot(n));
+    r.multiplyScalar(Math.min(1, low.shape.wide / Math.max(1e-3, r.length())));
+    return [r.clone().addScaledVector(n, high).add(low.at)];
+  }
+
+  // a가 b를 n 쪽으로 민다. places: 닿은 자리들, stacked: b가 a 위에 얹혔는지
+  press(a, b, depth, places, stacked = false) {
+    const speedOf = (body, out) => out.crossVectors(body.w, r.subVectors(spot, body.at)).add(body.v);
+    const closingAt = (place) => {
+      spot.copy(place);
+      return speedOf(a, slip).sub(speedOf(b, speed)).dot(n);
+    };
+    // 잠든 물건과 받치고 있는 물건은 가만히 닿으면 꿈쩍하지 않고, 세게 닿으면 움직인다
+    const gentle = depth < 0.02 && places.every((place) => closingAt(place) < EACH.soft);
+    const [ma, mb] = [a, b].map((body) => (gentle && (!body.awake || (stacked && body === a)) ? 0 : 1 / body.shape.heft));
+    if (!ma && !mb) return;
+    const give = (along) => {
+      r.subVectors(spot, a.at);
+      const own = this.ease(a, along) * ma;
+      r.subVectors(spot, b.at);
+      return own + this.ease(b, along) * mb;
+    };
+    const strike = (along, amount) => {
+      r.subVectors(spot, a.at);
+      this.hit(a, along, -amount * ma);
+      r.subVectors(spot, b.at);
+      this.hit(b, along, amount * mb);
+    };
+    for (let round = 0; round < ROUNDS; round += 1) {
+      for (const place of places) {
+        const closing = closingAt(place);
+        if (closing <= 0) continue;
+        const force = ((1 + (closing > 0.5 ? EACH.bounce : 0)) * closing) / give(n);
+        slip.addScaledVector(n, -closing);
+        strike(n, force);
+        const fast = slip.length();
+        if (fast < 1e-3) continue;
+        slip.multiplyScalar(1 / fast);
+        strike(slip, Math.min(fast / give(slip), EACH.rub * force));
       }
     }
+    const apart = clamp(depth - 0.002, 0, 0.02) / (ma + mb);
+    a.at.addScaledVector(n, -apart * ma);
+    b.at.addScaledVector(n, apart * mb);
+    for (const body of [a, b]) if (!body.awake && !gentle) this.rouse(body);
   }
 }

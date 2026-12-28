@@ -31,37 +31,37 @@ const square = (w, h, d) => [(h * h + d * d) / 12, (w * w + d * d) / 12, (w * w 
 const [ORANGE, WHITE, RUBBER, SHADE, PLAIN] = [0xe2470b, 0xf2f2ee, 0x1a1b1c, 0x9a9a9a, 0xffffff].map((hex) => new Color(hex));
 const [TAPE, LABEL] = [[1.5, 1.55, 1.5], [2.6, 3.4, 5]].map((rgb) => new Color(...rgb)); // 상자 색에 곱해 더 밝게 보인다
 
-// size: 다른 물건과 닿는 반지름, heft: 차 무게에 견준 무게, tones: 번갈아 칠하는 색, loud: 부딪히는 소리의 높이
+// size: 어림한 반지름, wide: 다른 물건과 닿는 반지름, bounce: 바닥에서 튀는 정도, heft: 차 무게에 견준 무게, tones: 번갈아 칠하는 색, loud: 부딪히는 소리의 높이
 const KINDS = {
   cone: {
-    middle: 0.13, size: 0.15, heft: 0.004, inertia: [0.02, 0.014, 0.02], shadow: 0.62, loud: 196, tones: [0xffffff],
+    middle: 0.13, size: 0.15, wide: 0.14, bounce: 0.25, heft: 0.004, inertia: [0.02, 0.014, 0.02], shadow: 0.62, loud: 196, tones: [0xffffff],
     points: [...ring(0.17, 0, 8), ...ring(0.085, 0.19, 5), new Vector3(0, 0.52, 0)],
     make: () => lathe([[0.17, 0, ORANGE], [0.17, 0.035, ORANGE], [0.115, 0.04, ORANGE], [0.085, 0.19, ORANGE], [0.085, 0.19, WHITE], [0.058, 0.34, WHITE], [0.058, 0.34, ORANGE], [0.024, 0.52, ORANGE], [0, 0.52, ORANGE]]),
   },
   // 공사하는 길에 세우는 통
   barrel: {
-    middle: 0.42, size: 0.29, heft: 0.01, inertia: round(0.26, 0.95), shadow: 0.95, loud: 130, tones: [0xffffff],
+    middle: 0.42, size: 0.29, wide: 0.27, bounce: 0.22, heft: 0.01, inertia: round(0.26, 0.95), shadow: 0.95, loud: 130, tones: [0xffffff],
     points: [...ring(0.27, 0, 9), ...ring(0.2, 0.96, 7)],
     make: () => lathe([[0.31, 0, RUBBER], [0.31, 0.07, RUBBER], [0.27, 0.08, RUBBER], [0.268, 0.08, ORANGE], [0.255, 0.27, ORANGE], [0.255, 0.27, WHITE], [0.243, 0.42, WHITE], [0.243, 0.42, ORANGE], [0.23, 0.57, ORANGE], [0.23, 0.57, WHITE], [0.218, 0.72, WHITE], [0.218, 0.72, ORANGE], [0.205, 0.9, ORANGE], [0.15, 0.96, ORANGE], [0, 0.96, ORANGE]], 20),
   },
   drum: {
-    middle: 0.44, size: 0.31, heft: 0.022, inertia: round(0.29, 0.88), shadow: 0.95, loud: 92, tones: [0x7d3a1c, 0x2f5a63, 0x8a5a1e, 0x6b2f1c],
+    middle: 0.44, size: 0.31, wide: 0.29, bounce: 0.16, heft: 0.022, inertia: round(0.29, 0.88), shadow: 0.95, loud: 92, tones: [0x7d3a1c, 0x2f5a63, 0x8a5a1e, 0x6b2f1c],
     points: [...ring(0.29, 0, 9), ...ring(0.29, 0.88, 9)],
     make: () => lathe([[0.27, 0.02, SHADE], [0.29, 0, PLAIN], [0.295, 0.03, PLAIN], [0.283, 0.05, PLAIN], [0.283, 0.27, PLAIN], [0.297, 0.29, PLAIN], [0.297, 0.31, PLAIN], [0.283, 0.33, PLAIN], [0.283, 0.56, PLAIN], [0.297, 0.58, PLAIN], [0.297, 0.6, PLAIN], [0.283, 0.62, PLAIN], [0.283, 0.84, PLAIN], [0.295, 0.86, PLAIN], [0.29, 0.88, PLAIN], [0.272, 0.88, PLAIN], [0.27, 0.86, SHADE], [0, 0.86, SHADE]], 22),
   },
   tyre: {
-    middle: 0.11, size: 0.2, heft: 0.008, inertia: round(0.36, 0.22), shadow: 1.05, loud: 110, tones: [0xffffff],
+    middle: 0.11, size: 0.2, wide: 0.35, bounce: 0.36, heft: 0.008, inertia: round(0.36, 0.22), shadow: 1.05, loud: 110, tones: [0xffffff],
     points: [...ring(0.31, 0, 8), ...ring(0.36, 0.11, 8), ...ring(0.31, 0.22, 8)],
     make: () => lathe([[0.2, 0.05, RUBBER], [0.22, 0.01, RUBBER], [0.31, 0, RUBBER], [0.355, 0.05, RUBBER], [0.36, 0.11, RUBBER], [0.355, 0.17, RUBBER], [0.31, 0.22, RUBBER], [0.22, 0.21, RUBBER], [0.2, 0.17, RUBBER], [0.2, 0.05, RUBBER]], 24),
   },
   carton: {
-    middle: 0.2, size: 0.21, heft: 0.003, inertia: square(0.54, 0.4, 0.42), shadow: 0.85, loud: 150, tones: [0x8f7657, 0x84704f, 0x9a8263],
+    middle: 0.2, size: 0.21, wide: 0.25, bounce: 0.06, heft: 0.003, inertia: square(0.54, 0.4, 0.42), shadow: 0.85, loud: 150, tones: [0x8f7657, 0x84704f, 0x9a8263],
     points: corners(0.54, 0.4, 0.42),
     make: () => mergeGeometries([block([0.54, 0.4, 0.42], [0, 0, 0], PLAIN), block([0.545, 0.405, 0.06], [0, 0, 0], TAPE), block([0.13, 0.09, 0.424], [0.14, 0.24, 0], LABEL)]),
   },
   // 생선이나 병을 담는 플라스틱 상자
   crate: {
-    middle: 0.13, size: 0.17, heft: 0.003, inertia: square(0.6, 0.3, 0.42), shadow: 0.9, loud: 240, tones: [0x1c4f9c, 0xb8281c, 0xd99a12, 0x1c4f9c, 0x1f7a5a],
+    middle: 0.13, size: 0.17, wide: 0.27, bounce: 0.2, heft: 0.003, inertia: square(0.6, 0.3, 0.42), shadow: 0.9, loud: 240, tones: [0x1c4f9c, 0xb8281c, 0xd99a12, 0x1c4f9c, 0x1f7a5a],
     points: corners(0.6, 0.31, 0.42),
     make: () => mergeGeometries([
       block([0.56, 0.02, 0.38], [0, 0, 0], SHADE),
@@ -69,7 +69,7 @@ const KINDS = {
     ]),
   },
   buoy: {
-    middle: 0.23, size: 0.23, heft: 0.003, inertia: [0.024, 0.024, 0.024], shadow: 0.75, loud: 170, tones: [0xffffff], round: 0.23,
+    middle: 0.23, size: 0.23, wide: 0.23, bounce: 0.4, heft: 0.003, inertia: [0.024, 0.024, 0.024], shadow: 0.75, loud: 170, tones: [0xffffff], round: 0.23,
     points: [],
     make: () => {
       const ball = new SphereGeometry(0.23, 20, 14).translate(0, 0.23, 0);
@@ -90,12 +90,12 @@ const PLACES = {
     [330, 1.7, [["drum", 0, 0, 0], ["drum", 1.1, 0.3, 0]]], [455, 2.4, [["drum", 0, 0, 0], ["drum", 0.66, 0, 0], ["tyre", 1.7, -0.2, 0], ["tyre", 1.7, -0.2, 1]]], [560, -1.8, [["tyre", 0, 0, 0], ["tyre", 0, 0, 1], ["drum", 1, 0.1, 0]]], [705, -2, [["drum", 0, 0, 0], ["drum", 0.7, 0.15, 0], ["drum", 1.4, 0, 0]]],
   ],
   city: [
-    [48, -0.5, pile("carton", 0.58)], [150, 0.5, [["crate", 0, 0, 0], ["crate", 0, 0, 1], ["carton", 0.7, 0, 0]]], [262, -0.5, [...pile("carton", 0.58), ["carton", 1.5, 0, 0]]], [380, 0.5, pile("crate", 0.66)],
-    [470, -0.5, [["carton", 0, 0, 0], ["carton", 0.62, 0, 0]]], [585, 0.5, pile("carton", 0.58)], [690, -0.5, [["crate", 0, 0, 0], ["crate", 0, 0, 1], ["crate", 0.7, 0, 0]]], [772, 0.5, pile("carton", 0.58)],
+    [48, -0.5, pile("carton", 0.5)], [150, 0.5, [["crate", 0, 0, 0], ["crate", 0, 0, 1], ["carton", 0.7, 0, 0]]], [262, -0.5, [...pile("carton", 0.5), ["carton", 1.5, 0, 0]]], [380, 0.5, pile("crate", 0.5)],
+    [470, -0.5, [["carton", 0, 0, 0], ["carton", 0.62, 0, 0]]], [585, 0.5, pile("carton", 0.5)], [690, -0.5, [["crate", 0, 0, 0], ["crate", 0, 0, 1], ["crate", 0.7, 0, 0]]], [772, 0.5, pile("carton", 0.5)],
   ],
   coast: [
-    [34, 1.0, [...pile("crate", 0.66), ["buoy", 1.5, 0, 0]]], [58, -1.0, [["crate", 0, 0, 0], ["crate", 0, 0, 1]]], [118, 1.0, [["buoy", 0, 0, 0], ["buoy", 0.55, 0.05, 0], ["crate", 1.2, 0, 0]]], [186, -1.0, pile("crate", 0.66)],
-    [262, 1.0, [["buoy", 0, 0, 0], ["buoy", 0.5, 0, 0]]], [402, -1.0, [["crate", 0, 0, 0], ["crate", 0.68, 0, 0]]], [476, 1.0, [...pile("crate", 0.66), ["buoy", 1.5, 0, 0], ["buoy", 2, 0.05, 0]]], [548, -1.0, [["crate", 0, 0, 0], ["crate", 0, 0, 1], ["buoy", 0.7, 0, 0]]],
+    [34, 1.0, [...pile("crate", 0.5), ["buoy", 1.5, 0, 0]]], [58, -1.0, [["crate", 0, 0, 0], ["crate", 0, 0, 1]]], [118, 1.0, [["buoy", 0, 0, 0], ["buoy", 0.55, 0.05, 0], ["crate", 1.2, 0, 0]]], [186, -1.0, pile("crate", 0.5)],
+    [262, 1.0, [["buoy", 0, 0, 0], ["buoy", 0.5, 0, 0]]], [402, -1.0, [["crate", 0, 0, 0], ["crate", 0.68, 0, 0]]], [476, 1.0, [...pile("crate", 0.5), ["buoy", 1.5, 0, 0], ["buoy", 2, 0.05, 0]]], [548, -1.0, [["crate", 0, 0, 0], ["crate", 0, 0, 1], ["buoy", 0.7, 0, 0]]],
   ],
 };
 
@@ -103,6 +103,9 @@ const PLACES = {
 const UP = new Vector3(0, 1, 0);
 const stand = ({ slope, heading }, yaw) => new Quaternion().setFromUnitVectors(UP, new Vector3(-slope * Math.sin(heading), 1, -slope * Math.cos(heading)).normalize()).multiply(new Quaternion().setFromAxisAngle(UP, yaw));
 const HIGH = { tyre: 0.222, carton: 0.402, crate: 0.306 }; // 쌓았을 때 한 층의 높이
+
+// 길 위의 한 점에서 길을 따라 gap만큼 더 간 자리. 길의 점은 0.7m마다 있어서, 붙여 놓는 물건은 그 사이를 재야 겹치지 않는다
+const further = (spot, gap) => ({ ...spot, x: spot.x + Math.sin(spot.heading) * gap, z: spot.z + Math.cos(spot.heading) * gap, y: spot.y + spot.slope * gap });
 
 // 게이트의 고깔과 길가의 물건들: [{ kind, shape, at, turn, tone, gate }]
 export function stockOf(route) {
@@ -116,7 +119,7 @@ export function stockOf(route) {
   const cones = route.gates.flatMap((gate) => [1, -1].map((side) => lay("cone", gate, side * (route.half + 0.15), 0, 0, 0, true)));
   const rest = PLACES[route.name].flatMap(([along, out, items], k) => items.map(([kind, on, off, level], i) => {
     const side = Math.sign(out);
-    return lay(kind, route.at(along + on), side * (route.half + Math.abs(out) + off), ((k * 7 + i * 5) % 9) * 0.06 - 0.24, level, k + i);
+    return lay(kind, further(route.at(along), on), side * (route.half + Math.abs(out) + off), ((k * 7 + i * 5) % 9) * 0.06 - 0.24, level, k + i);
   }));
   return [...cones, ...rest];
 }
