@@ -2,6 +2,7 @@
 import { exact } from "./board.js";
 import { $, flag, press, put } from "./dom.js";
 import { Drive } from "./drive.js";
+import { Gamepad } from "./gamepad.js";
 import { CONE, MISSED } from "./lap.js";
 import { Meter } from "./meter.js";
 import { clamp, wrap } from "./motion.js";
@@ -19,6 +20,7 @@ const KEYS = {
 
 const seconds = (value) => value.toFixed(1);
 const compare = (gap, who) => (Math.abs(gap) < 0.05 ? "지금 나란히 달려요" : `${who}보다 ${seconds(Math.abs(gap))}초 ${gap < 0 ? "빨라요" : "늦어요"}`);
+const TAP = 260; // 가속을 이보다 짧게(ms) 누르면 떼어도 계속 달린다
 const ASTRAY = "길을 벗어났어요. 화살표 쪽으로 돌아와 주세요.";
 
 export class Cockpit {
@@ -49,6 +51,10 @@ export class Cockpit {
     });
     this.bindKeys();
     this.bindPad();
+    this.gamepad = new Gamepad({
+      onChange: () => this.apply(),
+      onPress: (what) => this.listens() && (what === "seat" ? $("#cockpit").click() : this.onAgain()),
+    });
   }
 
   // 한가할 때 미리 해 두는 준비
@@ -67,6 +73,7 @@ export class Cockpit {
     this.drawMap();
     this.sound.start(this.spec.engine.voice);
     this.sit(cockpit);
+    this.gamepad.listen(true);
     this.greet();
   }
 
@@ -85,6 +92,7 @@ export class Cockpit {
   stop() {
     this.finish();
     this.on = false;
+    this.gamepad.listen(false);
     this.release();
     this.sound.stop();
     this.drive.stop();
@@ -116,7 +124,8 @@ export class Cockpit {
 
   greet() {
     const keys = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    this.say(`${this.spec.drive.feel} ${keys ? "방향키로 달리고, 스페이스로 뒤를 미끄러뜨려요." : "왼손으로 방향을 잡고 오른손으로 달려요."} 핸들을 놓으면 길을 따라가요.`, 0);
+    const how = this.gamepad.pad ? "방아쇠로 달리고, A로 뒤를 미끄러뜨려요." : keys ? "방향키로 달리고, 스페이스로 뒤를 미끄러뜨려요." : "가속을 톡 누르면 계속 달려요.";
+    this.say(`${this.spec.drive.feel} ${how}${keys ? " 핸들을 놓으면 길을 따라가요." : ""}`, 0);
   }
 
   // ---- 알림. hold초가 지나면 지운다(0이면 다음 알림까지 둔다). 아직 길 밖이면 길 안내로 돌아간다.
@@ -134,13 +143,16 @@ export class Cockpit {
       this.show();
     } else if (type === "hit") {
       navigator.vibrate?.(18);
+      this.gamepad.rumble(0.3);
       sound.hit(drive.speed);
       if (!drive.done) this.say(`고깔 ${drive.hits}개, ${drive.hits * CONE}초를 더해요.`);
     } else if (type === "bump") {
       navigator.vibrate?.(clamp(detail * 9, 12, 60));
+      this.gamepad.rumble(clamp(detail * 0.12, 0.2, 1));
       sound.hit(detail * 3, 104);
     } else if (type === "nudge") {
       navigator.vibrate?.(14);
+      this.gamepad.rumble(0.4);
       sound.hit(drive.speed, voiceOf(detail));
     } else if (type === "thud") {
       sound.hit(detail * 4, 64);
@@ -259,19 +271,20 @@ export class Cockpit {
   release() {
     this.held.clear();
     this.touch = { steer: 0, gas: 0, brake: 0, hand: 0 };
-    for (const pedal of document.querySelectorAll(".pedal")) delete pedal.dataset.on;
+    for (const pedal of document.querySelectorAll(".pedal")) flag(pedal, "on", false);
     $("#wheel-pad i").style.transform = "";
     this.apply();
   }
 
   apply() {
     const { held, touch, drive } = this;
+    const pad = this.gamepad.input;
     if (drive.done) return; // 마친 차는 스스로 선다
     const on = (name) => Number([...held].some((code) => KEYS[code] === name));
-    drive.input.steer = clamp(on("left") - on("right") + touch.steer, -1, 1);
-    drive.input.gas = Math.max(on("gas"), touch.gas);
-    drive.input.brake = Math.max(on("brake"), touch.brake);
-    drive.input.hand = Math.max(on("hand"), touch.hand);
+    drive.input.steer = clamp(on("left") - on("right") + touch.steer + pad.steer, -1, 1);
+    drive.input.gas = Math.max(on("gas"), touch.gas, pad.gas);
+    drive.input.brake = Math.max(on("brake"), touch.brake, pad.brake);
+    drive.input.hand = Math.max(on("hand"), touch.hand, pad.hand);
     if (this.on) this.stage.wake();
   }
 
@@ -327,20 +340,25 @@ export class Cockpit {
     wheel.addEventListener("pointerup", straight);
     wheel.addEventListener("pointercancel", straight);
 
-    for (const [id, name] of [["#pedal-gas", "gas"], ["#pedal-brake", "brake"], ["#pedal-hand", "hand"]]) {
-      const pedal = $(id);
-      const push = (value) => {
-        this.touch[name] = value;
-        if (value) pedal.dataset.on = "";
-        else delete pedal.dataset.on;
-        this.apply();
-      };
+    const push = (name, value) => {
+      this.touch[name] = value;
+      flag($(`#pedal-${name}`), "on", Boolean(value));
+      this.apply();
+    };
+    for (const name of ["gas", "brake", "hand"]) {
+      const pedal = $(`#pedal-${name}`);
+      let since = 0;
+      let locked = false; // 누르기 전부터 고정되어 있었는지
       pedal.addEventListener("pointerdown", (event) => {
         pedal.setPointerCapture(event.pointerId);
-        push(1);
+        since = event.timeStamp;
+        locked = Boolean(this.touch[name]);
+        if (name === "brake") push("gas", 0); // 멈추면 고정한 가속이 풀린다
+        push(name, 1);
       });
-      pedal.addEventListener("pointerup", () => push(0));
-      pedal.addEventListener("pointercancel", () => push(0));
+      // 가속은 톡 누르면 고정되고, 한 번 더 톡 누르면 풀린다. 길게 누르면 누르는 동안만 달린다
+      pedal.addEventListener("pointerup", (event) => push(name, Number(name === "gas" && !locked && !this.drive.done && event.timeStamp - since < TAP)));
+      pedal.addEventListener("pointercancel", () => push(name, 0));
     }
   }
 }
