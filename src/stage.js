@@ -144,6 +144,11 @@ export class Stage {
   show(car, { roll = false } = {}) {
     if (this.car) this.scene.remove(this.car.root);
     this.car = car;
+    // 출발선에서 자기 차로에 세운다
+    const { route, peek } = this.site.of(car.spec);
+    car.berth = route.start.x;
+    this.rig.berth = { ...this.rig.berth, x: car.berth, clear: peek };
+    this.rig.move(null);
     car.arrive(roll ? 2.6 : 0);
     this.scene.add(car.root);
     this.rig.size = car.spec.size;

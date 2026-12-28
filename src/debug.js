@@ -39,8 +39,8 @@ async function side({ stage }, { save = true } = {}) {
   const tall = (LONGEST * HEIGHT) / WIDTH;
   // 앞 범퍼를 왼쪽 끝에 맞춰 이름과 같은 선에서 시작하게 한다.
   const middle = car.spec.size[2] / 2 - LONGEST / 2 + 0.05;
-  camera.position.set(far, tall / 2 - 0.04, middle);
-  camera.lookAt(0, tall / 2 - 0.04, middle);
+  camera.position.set(car.berth + far, tall / 2 - 0.04, middle);
+  camera.lookAt(car.berth, tall / 2 - 0.04, middle);
   site.course.root.visible = false;
   const shot = shoot(stage, camera, { width: WIDTH, height: HEIGHT, scale: 4, type: "image/webp", quality: 0.86, name: `${car.spec.id}-side.webp`, save });
   site.course.root.visible = true;
@@ -48,10 +48,11 @@ async function side({ stage }, { save = true } = {}) {
 }
 
 // 지금 차를 그 차의 길 위에서 찍어 링크 미리보기 그림(og.jpg)으로 내려받는다. 각도는 도, 거리는 m.
-async function poster({ stage }, { save = true, az = 33, pol = 86, far = 9.6, look = [0, 0.9, -0.2], fov = 24 } = {}) {
+async function poster({ stage }, { save = true, az = 33, pol = 86, far = 9.6, look = [stage.car.berth, 0.9, -0.2], fov = 24 } = {}) {
   const [width, height] = [1200, 630];
   const camera = new PerspectiveCamera(fov, width / height, 0.1, 900);
   camera.position.setFromSphericalCoords(far, MathUtils.degToRad(pol), MathUtils.degToRad(az));
+  camera.position.x += look[0];
   camera.position.y += look[1];
   camera.lookAt(...look);
   return shoot(stage, camera, { width, height, scale: 2, type: "image/jpeg", quality: 0.88, name: "og.jpg", save });
@@ -61,17 +62,19 @@ async function poster({ stage }, { save = true, az = 33, pol = 86, far = 9.6, lo
 function pace({ cockpit, stage }) {
   const { drive } = cockpit;
   const { course, feel, onEvent } = drive;
-  const run = (push, pace) => {
+  const run = (push, pace, lane) => {
     let lap = null;
     drive.onEvent = (type, detail) => type === "lap" && (lap = detail);
     drive.reset();
     for (let i = 0; i < 60 * 150 && !lap; i += 1) {
-      if (!drive.done) Object.assign(drive.input, driveAlong(course.route, drive.body, drive.on.index, feel, { push, pace }));
+      if (!drive.done) Object.assign(drive.input, driveAlong(course.route, drive.body, drive.on.index, feel, { push, pace, lane }));
       drive.step(1 / 60);
     }
-    return lap && !lap.hits && !lap.missed ? lap : run(push - 0.03, pace);
+    return lap && !lap.hits && !lap.missed ? lap : run(push - 0.03, pace, lane);
   };
-  const laps = [["빠른 연습 차", 0.86, 0.98], ["보통 연습 차", 0.7, 0.86], ["느린 연습 차", 0.56, 0.69]].map(([name, ...how]) => {
+  const { lane } = course.route;
+  // 빠른 차만 길을 다 쓰고 나머지는 자기 차로를 지킨다
+  const laps = [["빠른 연습 차", 0.86, 0.98, 0], ["보통 연습 차", 0.7, 0.86, lane], ["느린 연습 차", 0.56, 0.69, lane]].map(([name, ...how]) => {
     const lap = run(...how);
     return [name, pack({ ...lap, id: 0, name: "" }, course.route), lap.time];
   });

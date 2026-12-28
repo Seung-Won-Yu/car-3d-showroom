@@ -199,7 +199,7 @@ const SHEET = { tiles: [[0, 0, 384, 1024], [384, 0, 384, 1024], [768, 0, 384, 10
 
 export class Pass extends Land {
   constructor(stage) {
-    super(stage, { name: "pass", place: PLACE, shaders: { air: AIR, land: LAND, road: ROAD, sky: SKY }, sheet: SHEET });
+    super(stage, { name: "pass", fence: 0.8, place: PLACE, shaders: { air: AIR, land: LAND, road: ROAD, sky: SKY }, sheet: SHEET });
     this.plume = new Plume(this.look, AIR, { road: "vec3(0.60, 0.60, 0.61)", side: "vec3(0.36, 0.26, 0.17)" });
     this.litter = new Leaves(this.look, AIR);
     this.root.add(this.plume.mesh, this.litter.mesh);

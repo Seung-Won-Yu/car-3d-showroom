@@ -369,7 +369,7 @@ const ADDED = { transparent: true, premultipliedAlpha: true, depthWrite: false, 
 
 export class Coast extends Land {
   constructor(stage) {
-    super(stage, { name: "coast", low: 0.06, place: PLACE, shaders: { air: AIR, land: LAND, road: ROAD, sky: SKY, thing: THING }, sheet: SHEET });
+    super(stage, { name: "coast", low: 0.06, fence: 0.74, place: PLACE, shaders: { air: AIR, land: LAND, road: ROAD, sky: SKY, thing: THING }, sheet: SHEET });
     Object.assign(this.look, { lampsAt: { value: null }, wet: { value: 1 }, beacon: { value: new Vector3() } });
     this.glass = new Glass(this.look, SEA);
     this.plume = new Plume(this.look, AIR, { road: "vec3(0.62, 0.62, 0.62)", side: "vec3(0.50, 0.46, 0.39)" });

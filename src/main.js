@@ -544,7 +544,7 @@ async function openPhoto() {
     photo.open({
       ...label(),
       home,
-      clear: stage.site.course.clear,
+      clear: from === "show" ? stage.site.course.over : stage.site.course.clear,
       nudge: from === "replay" ? (shift) => player.replay.nudge(shift) : null,
       from: inside ? { az: PODIUM.az, pol: PODIUM.pol } : { az: Math.atan2(dx, dz) - home.heading, pol: Math.acos(dy / Math.hypot(dx, dy, dz)) },
     });

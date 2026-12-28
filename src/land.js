@@ -257,10 +257,11 @@ let noise; // 네 길이 같이 쓴다
 
 export class Land extends Course {
   // name: 길 이름이자 파일이 든 폴더, place: 화면 색과 차가 받는 빛, shaders: { air, land, road, sky, thing } 셰이더, sheet: { tiles, grass }
-  // 땅(land.glb)과 물건(things.glb)은 shaders에 land와 thing이 있는 길에서만 받는다. low는 따라가는 카메라를 낮추는 각도
-  constructor(stage, { name, place, shaders, sheet, low = 0 }) {
+  // 땅(land.glb)과 물건(things.glb)은 shaders에 land와 thing이 있는 길에서만 받는다. low는 따라가는 카메라를 낮추는 각도,
+  // fence는 길가를 따라 선 담이나 가드레일의 높이
+  constructor(stage, { name, place, shaders, sheet, low = 0, fence = 0 }) {
     super(routeOf(name));
-    Object.assign(this, { stage, name, place, shaders, sheet, low });
+    Object.assign(this, { stage, name, place, shaders, sheet, low, fence });
     this.lit = 0; // 불빛 아래를 지나는 정도
     this.sun = 1; // 해가 드는 정도
     // ride: 차가 있는 높이, 길의 기울기, 풀을 눕히는 바람
@@ -463,15 +464,31 @@ export class Land extends Course {
     return Infinity;
   }
 
-  // 카메라가 벽이나 비탈에 묻히지 않는 곳까지 당긴다. 당긴 만큼 화각을 넓혀 차의 크기는 그대로 둔다.
-  clear = (look, widest = 78) => {
+  // 출발선에 세워 둔 차를 담 너머에서 볼 때 바퀴까지 보이게 카메라를 든다.
+  peek = (look) => {
+    const { az, pol, dist, y } = look;
+    if (!this.fence || !this.done || dist < 1) return look;
+    const { lane } = this.route;
+    const across = Math.sin(az); // 카메라가 있는 쪽
+    const side = Math.sign(across) || 1;
+    const room = this.wall({ index: 0, along: 0 }, side) - side * lane - 0.95; // 차 옆구리에서 담까지
+    const need = ((dist * 0.95 - 0.9) * this.fence * Math.abs(across)) / room - y;
+    return { ...look, pol: Math.min(pol, Math.PI / 2 - Math.asin(clamp(need / dist, 0, 0.5))) };
+  };
+
+  // 세워 둔 차를 찍을 때. 가까운 담은 넘어가도 된다.
+  over = (look, widest) => this.clear(this.peek(look), widest, Math.sign(this.route.lane));
+
+  // 카메라가 벽이나 비탈에 묻히지 않는 곳까지 당긴다. 당긴 만큼 화각을 넓혀 차의 크기는 그대로 둔다. open: 벽을 넘어가도 되는 쪽
+  clear = (look, widest = 78, open = 0) => {
     const { az, pol, dist, x, y, z, fov } = look;
     const flat = dist * Math.sin(pol);
     let floor = 0;
     const fits = (t) => {
       const on = this.route.find(x + flat * t * Math.sin(az), z + flat * t * Math.cos(az));
       floor = on.y;
-      return Math.abs(on.across) < this.wall(on, Math.sign(on.across) || 1) - 0.3;
+      const side = Math.sign(on.across) || 1;
+      return side === open || Math.abs(on.across) < this.wall(on, side) - 0.3;
     };
     let t = 1;
     if (!fits(1)) {

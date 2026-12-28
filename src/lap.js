@@ -185,7 +185,7 @@ export function unpack(text, route, top) {
   return lap;
 }
 
-// 출발선에 서 있다가 길을 따라 한 바퀴를 돌았고, 그 차로 낼 수 있는 속도였는지 본다.
+// 출발선에(길 가운데나 자기 차로에) 서 있다가 길을 따라 한 바퀴를 돌았고, 그 차로 낼 수 있는 속도였는지 본다.
 function prove(lap, route, top) {
   const { time, splits, path } = lap;
   const ran = ranOf(lap);
@@ -196,7 +196,7 @@ function prove(lap, route, top) {
     const [x, z] = [path[i], path[i + 1]];
     if (i && Math.hypot(x - path[i - 3], z - path[i - 2]) > top * 1.15 * EVERY + 0.2) throw new Error("이 차보다 빠르다");
     const on = route.find(x, z);
-    if (on.away > 80 || (i === 0 && on.away > 1)) throw new Error("길에서 너무 멀다");
+    if (on.away > 80 || (i === 0 && on.away > Math.abs(route.lane) + 1)) throw new Error("길에서 너무 멀다");
     const step = on.along - from - route.length * Math.round((on.along - from) / route.length);
     gone += clamp(step, -60, 60);
     from = on.along;

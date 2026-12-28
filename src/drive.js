@@ -79,7 +79,7 @@ export class Drive {
 
   // 출발선에 다시 선다.
   reset() {
-    this.stand(this.course.gates[0]);
+    this.stand(this.course.route.start);
     this.course.resetMarks();
     this.beginLap();
   }
@@ -349,11 +349,11 @@ export class Drive {
     if (skipped) this.onEvent("miss", skipped);
   }
 
-  // 마친 차는 스스로 길을 따라가며 선다. 잠깐 뒤에 기록을 마무리하고 결과를 보여 준다.
+  // 마친 차는 스스로 자기 차로를 따라가며 선다. 잠깐 뒤에 기록을 마무리하고 결과를 보여 준다.
   coast() {
     const { body, input } = this;
     const rolling = body.ahead > 0.6;
-    Object.assign(input, { steer: rolling ? steerAlong(this.course.route, body, this.on.index) : 0, gas: 0, brake: rolling ? 0.5 : 0, hand: 0 });
+    Object.assign(input, { steer: rolling ? steerAlong(this.course.route, body, this.on.index, this.course.route.lane) : 0, gas: 0, brake: rolling ? 0.5 : 0, hand: 0 });
     if (this.running && this.time > this.until) this.seal();
   }
 

@@ -7,10 +7,12 @@ import { wrap } from "./motion.js";
 export const aside = ({ x, z, heading }, across) => [x + Math.cos(heading) * across, z - Math.sin(heading) * across];
 
 class Route {
-  // half: 길 너비의 절반(m), count: 게이트 수
-  constructor(line, length, { name, half = 3.6, count = 8 }) {
-    Object.assign(this, { name, line, length, half });
+  // half: 길 너비의 절반(m), lane: 다니는 차로의 가운데(왼쪽이 +), count: 게이트 수
+  constructor(line, length, { name, half = 3.6, lane, count = 8 }) {
+    Object.assign(this, { name, line, length, half, lane });
     this.gates = Array.from({ length: count }, (_, i) => this.at((length * i) / count));
+    const [x, z] = aside(this.gates[0], lane);
+    this.start = { ...this.gates[0], x, z }; // 출발선에서 차가 서는 자리
   }
 
   at(along) {
@@ -120,10 +122,10 @@ function weave(points, shape) {
 }
 
 const makers = {
-  pass: () => weave(PASS, { name: "pass" }),
-  dust: () => weave(DUST, { name: "dust", half: 3.8 }),
-  city: () => weave(CITY, { name: "city", half: 5 }),
-  coast: () => weave(COAST, { name: "coast", half: 3 }),
+  pass: () => weave(PASS, { name: "pass", lane: -1.75 }),
+  dust: () => weave(DUST, { name: "dust", half: 3.8, lane: 1.75 }), // 호주는 왼쪽으로 다닌다
+  city: () => weave(CITY, { name: "city", half: 5, lane: -2.4 }),
+  coast: () => weave(COAST, { name: "coast", half: 3, lane: -1.45 }),
 };
 const made = {};
 export const routeOf = (name) => (made[name] ??= makers[name]());

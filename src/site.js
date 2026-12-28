@@ -88,7 +88,7 @@ export class Site {
   step(dt) {
     if (!this.open) return false;
     const { course, stage, calm } = this;
-    const z = stage.car.root.position.z;
-    return course.step(dt, { x: 0, z, heading: 0, ahead: stage.car.vel.roll, across: 0, on: course.route.find(0, z), dark: smooth(stage.now.dark, 0.3, 1), calm: calm.matches });
+    const { x, z } = stage.car.root.position;
+    return course.step(dt, { x, z, heading: 0, ahead: stage.car.vel.roll, across: 0, on: course.route.find(x, z), dark: smooth(stage.now.dark, 0.3, 1), calm: calm.matches });
   }
 }

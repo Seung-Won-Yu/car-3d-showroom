@@ -131,6 +131,7 @@ export class Car {
     this.parts = []; // 눌러 볼 수 있는 부분: { kind, node, box, side }
     this.open = false;
     this.steer = 0;
+    this.berth = 0; // 출발선에서 서는 자리(길 가운데에서 왼쪽이 +)
     this.sweep = { paintFrom: { value: new Color() }, paintAt: { value: -9 } };
     this.coat = { coatMetal: { value: 0.35 }, coatRough: { value: 0.42 } };
     this.now = { roll: 0, door: 0, steer: 0, pitch: 0, lean: 0, heave: 0, paint: -9 };
@@ -378,7 +379,7 @@ export class Car {
   park() {
     for (const key of ["roll", "steer", "pitch", "lean", "heave"]) this.now[key] = this.vel[key] = 0;
     this.now.steer = this.steer;
-    this.root.position.set(0, 0, 0);
+    this.root.position.set(this.berth, 0, 0);
     this.root.rotation.set(0, 0, 0);
     this.chassis.position.y = 0;
     this.chassis.rotation.set(0, 0, 0);
