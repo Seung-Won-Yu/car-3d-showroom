@@ -133,8 +133,8 @@ export class Car {
     this.steer = 0;
     this.sweep = { paintFrom: { value: new Color() }, paintAt: { value: -9 } };
     this.coat = { coatMetal: { value: 0.35 }, coatRough: { value: 0.42 } };
-    this.now = { roll: 0, door: 0, steer: 0, pitch: 0, lean: 0, paint: -9 };
-    this.vel = { roll: 0, door: 0, steer: 0, pitch: 0, lean: 0, paint: 0 };
+    this.now = { roll: 0, door: 0, steer: 0, pitch: 0, lean: 0, heave: 0, paint: -9 };
+    this.vel = { roll: 0, door: 0, steer: 0, pitch: 0, lean: 0, heave: 0, paint: 0 };
 
     const materials = new Map();
     const lamps = [];
@@ -376,7 +376,7 @@ export class Car {
 
   // 전시하던 자리에 반듯하게 세운다.
   park() {
-    for (const key of ["roll", "steer", "pitch", "lean"]) this.now[key] = this.vel[key] = 0;
+    for (const key of ["roll", "steer", "pitch", "lean", "heave"]) this.now[key] = this.vel[key] = 0;
     this.now.steer = this.steer;
     this.root.position.set(0, 0, 0);
     this.root.rotation.set(0, 0, 0);
@@ -420,7 +420,7 @@ export class Car {
       this.sweep.paintAt.value = moving(this, "paint", end) ? this.now.paint : PAINTED;
       alive = true;
     }
-    return this.lean(calm ? 0 : push, 0, dt) || alive;
+    return this.lean(calm ? 0 : push, 0, 0, dt) || alive;
   }
 
   stepDoors(dt, calm) {
@@ -434,15 +434,18 @@ export class Car {
     return true;
   }
 
-  // 앞뒤(along)와 좌우(across) 가속도만큼 차체가 기운다.
-  lean(along, across, dt, softness = 1) {
-    const pitch = clamp(-along * 0.0021 * softness, -0.03, 0.03);
-    const roll = clamp(across * 0.0042 * softness, -0.055, 0.055);
-    if (!moving(this, "pitch", pitch) && !moving(this, "lean", roll)) return false;
-    sway(this, "pitch", pitch, 10, 0.34, dt);
-    sway(this, "lean", roll, 9, 0.42, dt);
+  // 앞뒤(along), 좌우(across), 위아래(lift)로 받는 힘만큼 차체가 기울고 눌린다. 무른 차일수록 크게, 천천히, 오래 출렁인다.
+  lean(along, across, lift, dt, softness = 1) {
+    const pitch = clamp(-along * 0.0021 * softness, -0.042, 0.042);
+    const roll = clamp(across * 0.0042 * softness, -0.062, 0.062);
+    const heave = clamp(-lift * 0.011 * softness, -0.04, 0.04);
+    if (!moving(this, "pitch", pitch) && !moving(this, "lean", roll) && !moving(this, "heave", heave)) return false;
+    const [slow, still] = [softness ** -0.5, softness ** -0.3];
+    sway(this, "pitch", pitch, 10 * slow, 0.34 * still, dt);
+    sway(this, "lean", roll, 9 * slow, 0.42 * still, dt);
+    sway(this, "heave", heave, 11 * slow, 0.34 * still, dt);
     this.chassis.rotation.set(this.now.pitch, 0, this.now.lean);
-    this.chassis.position.y = -Math.abs(this.now.lean) * 0.25;
+    this.chassis.position.y = this.now.heave - Math.abs(this.now.lean) * 0.25;
     return true;
   }
 

@@ -1,9 +1,10 @@
 // 다시 보기: 기록이 지나간 길을 차가 그대로 다시 달린다. 속도, 핸들, 차체 기울기, 브레이크등은 자리와 방향에서 되살린다.
 import { Vector3 } from "three";
-import { Drive, LOCK } from "./drive.js";
+import { Drive } from "./drive.js";
 import { along, lasts, ranOf } from "./lap.js";
 import { clamp, ease, mix } from "./motion.js";
 import { frame, plan } from "./shots.js";
+import { LOCK } from "./weight.js";
 
 const SLOW = 0.25; // 느리게 볼 때의 빠르기
 const VOICE = 340; // 소리의 빠르기(m/s)
@@ -131,22 +132,20 @@ export class Replay extends Drive {
     const across = at.vx * cos - at.vz * sin;
     const { front, rear } = car.axles;
     const pull = dt && !this.jumped ? (ahead - body.ahead) / dt : 0;
-    Object.assign(body, { x: at.x, z: at.z, heading: at.heading, ahead, across, spin: at.spin, rolled: body.rolled + ahead * dt });
+    Object.assign(body, { x: at.x, z: at.z, heading: at.heading, ahead, across, vx: at.vx, vz: at.vz, spin: at.spin, rolled: body.rolled + ahead * dt });
     // 앞바퀴는 앞 차축이 실제로 가는 쪽을 본다. 미끄러질 때는 저절로 반대로 꺾인다
     const steer = Math.abs(ahead) > 0.8 ? clamp(Math.atan2(across + at.spin * front, Math.abs(ahead)), -LOCK, LOCK) : 0;
     body.steer = this.jumped ? steer : mix(body.steer, steer, ease(18, dt));
-    this.vx = at.vx;
-    this.vz = at.vz;
     this.on = course.route.find(at.x, at.z, this.jumped ? undefined : this.on.index);
     this.off = this.astray;
     this.push.along += (pull - this.push.along) * ease(9, dt);
     this.push.across += (at.spin * ahead - this.push.across) * ease(12, dt);
-    this.slide = clamp((Math.abs(across + at.spin * rear) - 0.7) / 3, 0, 1);
-    const need = (this.push.along + 0.5 + ahead * 0.035) / (feel.pull * Math.max(0.15, 1 - (Math.max(0, ahead) / feel.top) ** 1.6));
+    body.slide = clamp((Math.abs(across + at.spin * rear) - 0.7) / 3, 0, 1);
+    const need = (this.push.along + 0.2 + 0.0014 * ahead * ahead) / (feel.pull * Math.max(0.15, 1 - (Math.max(0, ahead) / feel.top) ** 1.6));
     this.input.gas = clamp(need, 0, 1);
     this.input.brake = Number(this.push.along < -3);
     this.revving = this.engine.step(dt, { ahead, gas: this.input.gas });
-    if (dt) course.strike({ ...body, vx: at.vx, vz: at.vz, size: car.spec.size });
+    if (dt) course.strike({ ...body, size: car.spec.size });
     const past = course.beyond(this.gate, this.on.along);
     if (this.jumped) this.gate = (course.gates.findLastIndex(({ along: gate }) => gate <= this.on.along + 0.01) + 1) % course.gates.length;
     else if (past > 0 && past < 30) {
@@ -242,7 +241,7 @@ export class Replay extends Drive {
       const [dx, dz] = [body.x - eye.x, body.z - eye.z];
       const far = Math.max(1, Math.hypot(dx, dz));
       level = 1.15 / (1 + far / 16);
-      pitch = VOICE / (VOICE + (this.vx * dx + this.vz * dz) / far);
+      pitch = VOICE / (VOICE + (body.vx * dx + body.vz * dz) / far);
     }
     ear.level = dt ? level : 0;
     ear.pitch = pitch * (this.rate < 1 ? 0.62 : 1);

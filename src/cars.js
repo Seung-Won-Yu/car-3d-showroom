@@ -5,7 +5,8 @@
 //        see는 다가가서 보는 각도와 거리, act는 함께 일어나는 일(doors, dark, 색 이름)
 // drive: 시승에서 느껴지는 차이. 실제 제원이 아니라 몰아 보는 맛을 정한 값이다.
 //        pull 가속, stop 감속, top 가장 빠른 속도(m/s), grip 옆으로 버티는 힘, loose 가속하며 돌 때 뒤가 흐르는 정도,
-//        quick 핸들이 꺾이는 빠르기, soft 차체가 기우는 정도
+//        quick 핸들이 꺾이는 빠르기, soft 차체가 기우는 정도, nose 앞바퀴에 실린 무게의 비율, turn 도는 데 버티는 무게(클수록 늦게
+//        돌고 늦게 멎는다), rise 페달을 밟고 힘이 다 차기까지(초), ease 발을 뗐을 때 속도가 주는 정도, front 앞바퀴가 나눠 받는 힘
 // road: 서 있고 달리는 길(site.js). 하늘과 바닥 색, 차가 받는 빛도 길을 따른다
 // engine: 기어마다 끝까지 찼을 때의 속도(m/s)와 회전수. 전기차는 기어가 하나다. voice는 소리 종류
 const deg = (value) => (value * Math.PI) / 180;
@@ -49,7 +50,7 @@ export const cars = [
     doorAngle: deg(62),
     paints: [paints.silver, paints.red, paints.yellow, paints.blue, paints.black],
     road: "pass",
-    drive: { feel: "세게 튀어 나가고 단단히 붙어요.", pull: 10.5, stop: 14, top: 36, grip: 12.6, loose: 0.05, quick: 3, soft: 0.8 },
+    drive: { feel: "세게 튀어 나가고 단단히 붙어요.", pull: 10.5, stop: 14, top: 36, grip: 12.6, loose: 0.05, quick: 3, soft: 0.8, nose: 0.42, turn: 1, rise: 0.22, ease: 1.5, front: 0.35 },
     engine: { voice: "flat6", gears: [10, 16, 22.5, 30, 38], idle: 900, redline: 7200 },
     spots: [
       { id: "intake", name: "옆 흡기구", at: [0.88, 0.72, -0.8], face: [1, 0, 0], see: see(100, 78, 2.3), text: "엔진이 마실 공기가 들어가는 구멍이에요. 양쪽 옆구리에 있어요." },
@@ -70,7 +71,7 @@ export const cars = [
     doorAngle: deg(62),
     paints: [paints.orange, paints.yellow, paints.red, paints.white, paints.black],
     road: "dust",
-    drive: { feel: "묵직하고 뒤가 잘 흘러요.", pull: 7, stop: 9, top: 32, grip: 9.6, loose: 0.34, quick: 2, soft: 1.9 },
+    drive: { feel: "묵직하고 뒤가 잘 흘러요.", pull: 7, stop: 9, top: 32, grip: 9.6, loose: 0.34, quick: 2, soft: 1.9, nose: 0.54, turn: 1.4, rise: 0.3, ease: 0.7, front: 0 },
     engine: { voice: "v8", gears: [11, 18, 26, 35], idle: 750, redline: 5600 },
     spots: [
       { id: "scoops", name: "보닛 흡기구", at: [0.33, 0.93, 1.72], face: [0, 0.8, 0.6], see: see(24, 62, 2.7), text: "XB 팰컨 GT의 보닛에는 깊은 구멍이 두 개 나 있어요." },
@@ -90,7 +91,7 @@ export const cars = [
     doorAngle: deg(60),
     paints: [paints.silver, paints.white, paints.blue, paints.red, paints.black],
     road: "city",
-    drive: { feel: "밟는 대로 바로 나가고 뒤가 살짝 흘러요.", pull: 9, stop: 12.5, top: 34, grip: 11.8, loose: 0.2, quick: 2.8, soft: 0.8 },
+    drive: { feel: "밟는 대로 바로 나가고 뒤가 살짝 흘러요.", pull: 9, stop: 12.5, top: 34, grip: 11.8, loose: 0.2, quick: 2.8, soft: 0.8, nose: 0.5, turn: 1.2, rise: 0.1, ease: 1.2, front: 0 },
     engine: { voice: "sport", gears: [36], idle: 0, redline: 12000 },
     spots: [
       { id: "lamps", name: "픽셀 전조등", at: [0.62, 0.66, 2.36], face: [0, 0, 1], see: see(20, 80, 2.7), act: "dark", text: "네모난 점으로 그린 불빛이에요. 포니 쿠페의 네모난 등에서 가져왔어요." },
@@ -111,7 +112,7 @@ export const cars = [
     doorAngle: deg(58),
     paints: [paints.white, paints.blue, paints.yellow, paints.red, paints.black],
     road: "coast",
-    drive: { feel: "가볍고 작게 돌아요.", pull: 6.4, stop: 11, top: 26, grip: 10.4, loose: 0, quick: 3.6, soft: 1.3 },
+    drive: { feel: "가볍고 작게 돌아요.", pull: 6.4, stop: 11, top: 26, grip: 10.4, loose: 0, quick: 3.6, soft: 1.3, nose: 0.5, turn: 0.95, rise: 0.12, ease: 1.8, front: 0 },
     engine: { voice: "city", gears: [28], idle: 0, redline: 12000 },
     spots: [
       { id: "camera", name: "카메라 거울", at: [0.88, 0.96, 0.69], face: [1, 0.2, 0.3], see: see(52, 74, 2), text: "거울 대신 카메라가 달려 있어요. 화면은 대시보드 양 끝에 있어요." },

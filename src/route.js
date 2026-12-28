@@ -1,5 +1,6 @@
 // 길의 모양: 가운데 선과 높이. 화면과 상관없는 계산만 두어서 지형을 만드는 도구(tools/places)도 같이 쓴다.
-// 점마다 { x, z, y 높이, heading 나아가는 방향, along 출발선에서 온 거리, bend 굽은 정도(왼쪽이 +), slope 오르막 }
+// 점마다 { x, z, y 높이, heading 나아가는 방향, along 출발선에서 온 거리, bend 굽은 정도(왼쪽이 +), slope 오르막,
+// crest 위아래로 굽은 정도(고갯마루가 -, 움푹한 곳이 +) }
 import { wrap } from "./motion.js";
 
 // 길 위의 한 점에서 왼쪽으로 across만큼 떨어진 자리 [x, z]
@@ -46,6 +47,7 @@ class Route {
       y: blend("y"),
       slope: blend("slope"),
       bend: blend("bend"),
+      crest: blend("crest"),
       heading: point.heading + wrap(next.heading - point.heading) * t,
     };
   }
@@ -110,7 +112,10 @@ function weave(points, shape) {
     p.heading = Math.atan2(b.x - a.x, b.z - a.z);
     p.slope = (b.y - a.y) / (gap * 2);
   });
-  line.forEach((p, i) => { p.bend = wrap(near(i, 2).heading - near(i, -2).heading) / (gap * 4); });
+  line.forEach((p, i) => {
+    p.bend = wrap(near(i, 2).heading - near(i, -2).heading) / (gap * 4);
+    p.crest = (near(i, 2).slope - near(i, -2).slope) / (gap * 4);
+  });
   return new Route(line, length, shape);
 }
 
