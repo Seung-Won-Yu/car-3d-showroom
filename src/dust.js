@@ -2,7 +2,6 @@
 import { BoxGeometry, DoubleSide, Mesh, Vector3 } from "three";
 import { PAINT } from "./course.js";
 import { airOf, BAKED, CAST, CRACKS, Land, repeat, thingOf } from "./land.js";
-import { smooth } from "./motion.js";
 import { Plume } from "./plume.js";
 import { aside, routeOf } from "./route.js";
 
