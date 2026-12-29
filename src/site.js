@@ -20,6 +20,12 @@ export class Site {
     return (this.courses[road] ??= new ROADS[road](this.stage));
   }
 
+  // 파일만 먼저 받아 둔다. 못 받으면 load가 다시 받는다
+  fetch(spec) {
+    const course = this.of(spec);
+    if (!course.loading) course.bring().catch(() => {});
+  }
+
   // 길을 받고 셰이더까지 만든다. 그사이 차가 바뀌지 않았으면 차 둘레부터 펼친다.
   async load(spec) {
     const course = this.of(spec);

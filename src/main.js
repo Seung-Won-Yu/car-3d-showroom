@@ -275,14 +275,16 @@ async function pickCar(id, { first = false, paint } = {}) {
 
   const late = setTimeout(() => mine === turn && say("불러오는 중이에요"), first ? 0 : 260);
   const progress = (ratio) => {
-    if (mine === turn && !ready()) say(ratio < 1 ? `불러오는 중이에요 ${Math.round(ratio * 100)}%` : "거의 다 됐어요");
+    if (mine !== turn || ready()) return;
+    if (first) say(ratio < 1 ? `불러오는 중이에요 ${Math.round(ratio * 100)}%` : "거의 다 됐어요");
+    if (ratio > 0.99 && !saving()) stage.site.fetch(spec); // 차를 조립하는 동안 노는 회선으로 길을 받는다
   };
 
   try {
     app.dataset.ready = "false";
     const shown = nextFrame(); // 어두워지기 시작한 화면이 나간 뒤에 무거운 일을 한다
     const faded = shown.then(() => wait(first || calm.matches ? 0 : 200));
-    const car = await stage.load(spec, first ? progress : undefined);
+    const car = await stage.load(spec, progress);
     await shown;
     if (mine !== turn) return;
     stage.studio.brew(stage.site.of(spec).place.light);

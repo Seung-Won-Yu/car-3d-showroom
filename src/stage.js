@@ -86,8 +86,9 @@ export class Stage {
     for (const material of [...car.materials, ...car.gauges.screens.map(({ skin }) => skin)]) {
       for (const value of Object.values(material)) if (value?.isTexture) car.textures.add(value);
     }
+    const rest = this.car ? nextFrame : paced(); // 첫 차를 기다리는 동안에는 끊길 움직임이 없어 장면마다 쉬지 않는다
     for (const texture of car.textures) {
-      await nextFrame();
+      await rest();
       this.renderer.initTexture(texture);
     }
     await nextFrame();

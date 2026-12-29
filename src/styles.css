@@ -174,6 +174,10 @@ h2 { grid-area: name; align-self: center; font-size: 1.75rem; line-height: 1.25;
   transition: opacity 240ms ease, visibility 0s;
 }
 
+/* 코드가 와서 차 이름을 채우기 전에는 감춘다. 그러지 않으면 버튼과 그늘이 아래에 떴다가 위로 튀어 오른다 */
+.panel:has(#car-name:empty) { visibility: hidden; }
+.panel:has(#car-name:empty)::before { display: none; }
+
 /* 길에 그어진 흰 선이나 확대한 차가 글자 뒤로 와도 읽히게 그늘을 깐다 */
 :is(.panel, .board, .replay, .photo)::before {
   content: "";

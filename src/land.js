@@ -18,7 +18,7 @@ import {
 } from "three";
 import { Course } from "./course.js";
 import { HASH, STILL_VERTEX } from "./glsl.js";
-import { clamp, ease, mix, paced, smooth, wrap } from "./motion.js";
+import { clamp, ease, mix, paced, smooth } from "./motion.js";
 import { aside, routeOf } from "./route.js";
 import { WHEELS } from "./weight.js";
 
@@ -270,6 +270,7 @@ export class Land extends Course {
     this.root.add(this.scenery);
     this.makeStock();
     this.makeMarks();
+    noise ??= speckle(); // 차를 받는 동안 만들어 둔다
   }
 
   load() {
@@ -309,8 +310,18 @@ export class Land extends Course {
     return { land, things, plan, textures: [shadow, leaves] };
   }
 
+  // 그리는 데 필요한 것을 모두 받는다. 못 받으면 다음에 다시 받는다
+  bring() {
+    this.brought ??= Promise.all([this.fetch(), (noise ??= speckle())]).catch((error) => {
+      this.brought = null;
+      throw error;
+    });
+    return this.brought;
+  }
+
   async build() {
-    const [got, grain] = await Promise.all([this.fetch(), (noise ??= speckle())]);
+    const [got, grain] = await this.bring();
+    this.brought = null;
     this.look.grain.value = grain;
     this.scenery.clear();
     const rest = paced();
